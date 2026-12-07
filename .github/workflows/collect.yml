@@ -3,6 +3,7 @@ name: 매일 운항 실적 수집
 on:
   schedule:
     - cron: "17 21 * * *"   # 매일 06:17 (한국 시간). 정각은 GitHub 대기열이 몰려 늦어지기 쉬워서 피한다.
+    - cron: "47 4 * * *"    # 매일 13:47 — 인천 API 가 자주 504 를 줘서 한 번 더 시도 (D-3 까지 다시 받음)
   workflow_dispatch:
     inputs:
       dates:
