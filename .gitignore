@@ -1,0 +1,9 @@
+.env
+.Renviron
+.venv/
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+.vercel/
+.Rproj.user/

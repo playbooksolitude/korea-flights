@@ -1,0 +1,58 @@
+name: 매일 운항 실적 수집
+
+on:
+  schedule:
+    - cron: "17 21 * * *"   # 매일 06:17 (한국 시간). 정각은 GitHub 대기열이 몰려 늦어지기 쉬워서 피한다.
+  workflow_dispatch:
+    inputs:
+      dates:
+        description: "특정 날짜만 받을 때 (YYYYMMDD, 쉼표로 구분). 비우면 어제~3일 전"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: 수집
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DATES: ${{ github.event.inputs.dates }}
+        run: |
+          args=""
+          for d in ${DATES//,/ }; do args="$args --date $d"; done
+          python scripts/collect.py $args
+
+      - name: 대시보드 데이터 만들기
+        if: always()
+        run: python scripts/build_site.py
+
+      - name: 커밋
+        if: always()
+        run: |
+          git config user.name "flights-bot"
+          git config user.email "flights-bot@users.noreply.github.com"
+          git add data site/data
+          if git diff --cached --quiet; then
+            echo "바뀐 데이터 없음"
+          else
+            git commit -m "[자동] $(TZ=Asia/Seoul date +%F) 운항 실적 수집"
+            git pull --rebase
+            git push
+          fi
