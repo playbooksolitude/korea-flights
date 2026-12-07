@@ -9,6 +9,10 @@ on:
         description: "특정 날짜만 받을 때 (YYYYMMDD, 쉼표로 구분). 비우면 어제~3일 전"
         required: false
         default: ""
+      check:
+        description: "연결 점검만 하기 (수집·커밋 안 함)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,17 +38,19 @@ jobs:
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           DATES: ${{ github.event.inputs.dates }}
+          CHECK: ${{ github.event.inputs.check }}
         run: |
           args=""
+          if [ "$CHECK" = "true" ]; then args="--check"; fi
           for d in ${DATES//,/ }; do args="$args --date $d"; done
           python -u scripts/collect.py $args
 
       - name: 대시보드 데이터 만들기
-        if: always()
+        if: ${{ !cancelled() && github.event.inputs.check != 'true' }}
         run: python scripts/build_site.py
 
       - name: 커밋
-        if: always()
+        if: ${{ !cancelled() && github.event.inputs.check != 'true' }}
         run: |
           git config user.name "flights-bot"
           git config user.email "flights-bot@users.noreply.github.com"

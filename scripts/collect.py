@@ -273,7 +273,7 @@ def collect_day(day: dt.date, key: str) -> bool:
     return True
 
 
-def preflight(key: str, day: dt.date) -> None:
+def preflight(key: str, day: dt.date, show: int = 300) -> None:
     """수집 전에 두 API 에 한 번씩 물어 연결·인증 상태를 바로 보여준다."""
     checks = [
         ("인천", f"{ICN_BASE}/getFltDeparturesDeOdp",
@@ -287,7 +287,7 @@ def preflight(key: str, day: dt.date) -> None:
         try:
             r = requests.get(url, params={**params, "serviceKey": key, "pageNo": 1, "numOfRows": 1, "type": "json"},
                              timeout=(10, 30))
-            head = re.sub(r"\s+", " ", r.text[:300])
+            head = re.sub(r"\s+", " ", r.text[:show])
             print(f"  점검 {name}: HTTP {r.status_code} ({time.time() - t0:.1f}초) {head}")
             reachable += 1
         except requests.RequestException as e:
@@ -300,6 +300,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", action="append", help="YYYYMMDD (여러 번 지정 가능)")
     ap.add_argument("--days", type=int, default=3, help="어제부터 며칠 전까지 받을지 (최대 3)")
+    ap.add_argument("--check", action="store_true", help="연결 점검만 하고 응답을 길게 보여준 뒤 끝낸다")
     args = ap.parse_args()
 
     key = service_key()
@@ -310,6 +311,9 @@ def main():
         days = [today - dt.timedelta(days=i) for i in range(1, min(args.days, 3) + 1)]
 
     print("[연결 점검]")
+    if args.check:
+        preflight(key, days[0], show=2500)
+        return
     preflight(key, days[0])
 
     ok = 0
