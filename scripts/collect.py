@@ -296,6 +296,38 @@ def preflight(key: str, day: dt.date, show: int = 300) -> None:
         sys.exit("두 API 모두 연결되지 않아요. 이 서버에서 공공데이터포털에 접속이 막혔을 수 있어요.")
 
 
+def diagnose(key: str, day: dt.date) -> None:
+    """페이지 크기별로 응답 건수와 걸린 시간을 비교한다."""
+    ymd = day.strftime("%Y%m%d")
+    cases = []
+    for n in (10, 100, 300, 1000):
+        cases.append((f"KAC GMP depart n={n}", f"{KAC_BASE}/depart",
+                      {"searchday": ymd, "airport_code": "GMP", "numOfRows": n}))
+    cases.append(("KAC GMP depart n=100 +from/to", f"{KAC_BASE}/depart",
+                  {"searchday": ymd, "airport_code": "GMP", "numOfRows": 100, "from_time": "0000", "to_time": "2359"}))
+    for n in (100, 1000):
+        cases.append((f"ICN dep P n={n}", f"{ICN_BASE}/getFltDeparturesDeOdp",
+                      {"searchdtCode": "S", "searchDate": ymd, "passengerOrCargo": "P", "numOfRows": n}))
+    cases.append(("ICN dep P n=100 +from/to", f"{ICN_BASE}/getFltDeparturesDeOdp",
+                  {"searchdtCode": "S", "searchDate": ymd, "passengerOrCargo": "P", "numOfRows": 100,
+                   "searchFrom": "0000", "searchTo": "2400"}))
+    for name, url, params in cases:
+        t0 = time.time()
+        try:
+            r = requests.get(url, params={**params, "serviceKey": key, "pageNo": 1, "type": "json"}, timeout=(10, 90))
+            try:
+                body = r.json().get("response", {})
+                b = body.get("body") or {}
+                items = items_of(body)
+                print(f"  {name}: HTTP {r.status_code} {time.time() - t0:.1f}초 "
+                      f"code={body.get('header', {}).get('resultCode')} total={b.get('totalCount')} items={len(items)}")
+            except ValueError:
+                print(f"  {name}: HTTP {r.status_code} {time.time() - t0:.1f}초 JSON 아님: {re.sub(r'\\s+', ' ', r.text[:200])}")
+        except requests.RequestException as e:
+            print(f"  {name}: 실패 {time.time() - t0:.1f}초 {type(e).__name__}")
+        time.sleep(1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", action="append", help="YYYYMMDD (여러 번 지정 가능)")
@@ -312,7 +344,7 @@ def main():
 
     print("[연결 점검]")
     if args.check:
-        preflight(key, days[0], show=2500)
+        diagnose(key, days[0])
         return
     preflight(key, days[0])
 
