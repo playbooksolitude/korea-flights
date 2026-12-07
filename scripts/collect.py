@@ -45,7 +45,7 @@ def get_json(url: str, params: dict, retries: int = 3) -> dict:
     last = None
     for attempt in range(retries):
         try:
-            r = requests.get(url, params=params, timeout=40)
+            r = requests.get(url, params=params, timeout=(10, 40))
             text = r.text.strip()
             if text.startswith("<"):
                 # 인증 오류 등은 type=json 이어도 XML 로 온다.
@@ -61,7 +61,7 @@ def get_json(url: str, params: dict, retries: int = 3) -> dict:
             last = e
             if isinstance(e, ApiError) and "SERVICE_KEY" in str(e):
                 break
-            time.sleep(3 * (attempt + 1))
+            time.sleep(2 * (attempt + 1))
     raise ApiError(str(last))
 
 
@@ -273,6 +273,29 @@ def collect_day(day: dt.date, key: str) -> bool:
     return True
 
 
+def preflight(key: str, day: dt.date) -> None:
+    """수집 전에 두 API 에 한 번씩 물어 연결·인증 상태를 바로 보여준다."""
+    checks = [
+        ("인천", f"{ICN_BASE}/getFltDeparturesDeOdp",
+         {"searchdtCode": "S", "searchDate": day.strftime("%Y%m%d"), "passengerOrCargo": "P"}),
+        ("한국공항공사", f"{KAC_BASE}/depart",
+         {"searchday": day.strftime("%Y%m%d"), "airport_code": "GMP"}),
+    ]
+    reachable = 0
+    for name, url, params in checks:
+        t0 = time.time()
+        try:
+            r = requests.get(url, params={**params, "serviceKey": key, "pageNo": 1, "numOfRows": 1, "type": "json"},
+                             timeout=(10, 30))
+            head = re.sub(r"\s+", " ", r.text[:300])
+            print(f"  점검 {name}: HTTP {r.status_code} ({time.time() - t0:.1f}초) {head}")
+            reachable += 1
+        except requests.RequestException as e:
+            print(f"  점검 {name}: 연결 실패 ({time.time() - t0:.1f}초) {type(e).__name__}: {e}")
+    if not reachable:
+        sys.exit("두 API 모두 연결되지 않아요. 이 서버에서 공공데이터포털에 접속이 막혔을 수 있어요.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", action="append", help="YYYYMMDD (여러 번 지정 가능)")
@@ -285,6 +308,9 @@ def main():
         days = [dt.datetime.strptime(d, "%Y%m%d").date() for d in args.date]
     else:
         days = [today - dt.timedelta(days=i) for i in range(1, min(args.days, 3) + 1)]
+
+    print("[연결 점검]")
+    preflight(key, days[0])
 
     ok = 0
     for day in days:
