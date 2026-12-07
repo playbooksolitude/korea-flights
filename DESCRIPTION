@@ -1,7 +1,7 @@
 Package: koreaflights
 Type: Package
 Title: Flights that Departed Korean Airports
-Version: 0.0.0.9000
+Version: 2026.12.0
 Authors@R: person("Yohan", "Choi", role = c("aut", "cre"), email = "playbooksolitude@users.noreply.github.com")
 Description: On-time data for all flights that departed the 15 airports in
     South Korea (Incheon and the 14 airports run by Korea Airports Corporation),
