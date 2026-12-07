@@ -26,7 +26,7 @@ from common import AIRPORTS, COLUMNS, FLIGHTS, KAC_AIRPORTS, RAW
 KST = dt.timezone(dt.timedelta(hours=9))
 ICN_BASE = "https://apis.data.go.kr/B551177/statusOfAllFltDeOdp"
 KAC_BASE = "https://apis.data.go.kr/B551178/flight-status"
-PAGE_SIZE = {"icn": 500, "kac": 100}  # 한국공항공사는 300건 이상 요청하면 빈 응답을 준다
+PAGE_SIZE = {"icn": 100, "kac": 100}  # 한국공항공사는 300건 이상이면 빈 응답, 인천은 큰 페이지에서 504가 잦다
 
 
 class ApiError(RuntimeError):
@@ -41,7 +41,7 @@ def service_key() -> str:
     return unquote(key) if "%" in key else key
 
 
-def get_json(url: str, params: dict, retries: int = 3) -> dict:
+def get_json(url: str, params: dict, retries: int = 5) -> dict:
     last = None
     for attempt in range(retries):
         try:
@@ -63,7 +63,7 @@ def get_json(url: str, params: dict, retries: int = 3) -> dict:
             last = e
             if isinstance(e, ApiError) and "SERVICE_KEY" in str(e):
                 break
-            time.sleep(2 * (attempt + 1))
+            time.sleep(min(5 * 2 ** attempt, 40))  # 5, 10, 20, 40초
     raise ApiError(str(last))
 
 
@@ -247,10 +247,18 @@ def write_csv(day: dt.date, rows: list[dict]):
     return path
 
 
+def existing_rows(day: dt.date, source: str) -> list[dict]:
+    path = FLIGHTS / str(day.year) / f"{day.isoformat()}.csv"
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [r for r in csv.DictReader(f) if r.get("source") == source]
+
+
 def collect_day(day: dt.date, key: str) -> bool:
     raw_dir = RAW / str(day.year) / day.isoformat()
     rows, errors = [], []
-    for name, fn in (("인천", collect_icn), ("한국공항공사", collect_kac)):
+    for name, source, fn in (("인천", "icn", collect_icn), ("한국공항공사", "kac", collect_kac)):
         try:
             got = fn(day, key, raw_dir)
             if not got:
@@ -258,16 +266,17 @@ def collect_day(day: dt.date, key: str) -> bool:
             rows.extend(got)
             print(f"  {name}: {len(got)}건")
         except ApiError as e:
-            errors.append(f"{name}: {e}")
-            print(f"  {name}: 실패 — {e}")
+            # 실패한 기관은 지난번에 받아 둔 기록을 그대로 둔다 (다음 실행 때 D-3 까지 다시 시도)
+            old = existing_rows(day, source)
+            rows.extend(old)
+            errors.append(name)
+            print(f"  {name}: 실패 — {str(e)[:160]} (기존 {len(old)}건 유지)")
     rows = dedupe(rows)
-    if errors:
-        # 한쪽이라도 실패하면 기존 파일을 덮어쓰지 않는다 (다음 실행 때 D-3 까지 다시 시도).
-        print(f"  ⚠ {day} 일부 실패로 저장하지 않음")
-        return False
     if not rows:
         print(f"  ⚠ {day} 응답이 비어 저장하지 않음")
         return False
+    if errors:
+        print(f"  ⚠ {day} {', '.join(errors)} 실패 — 성공한 쪽만 새로 저장")
     path = write_csv(day, rows)
     by_airport = {}
     for r in rows:
