@@ -26,7 +26,7 @@ from common import AIRPORTS, COLUMNS, FLIGHTS, KAC_AIRPORTS, RAW
 KST = dt.timezone(dt.timedelta(hours=9))
 ICN_BASE = "https://apis.data.go.kr/B551177/statusOfAllFltDeOdp"
 KAC_BASE = "https://apis.data.go.kr/B551178/flight-status"
-PAGE_SIZE = 1000
+PAGE_SIZE = {"icn": 500, "kac": 100}  # 한국공항공사는 300건 이상 요청하면 빈 응답을 준다
 
 
 class ApiError(RuntimeError):
@@ -53,7 +53,9 @@ def get_json(url: str, params: dict, retries: int = 3) -> dict:
                 raise ApiError(f"HTTP {r.status_code} XML 응답: {', '.join(msg) or text[:200]}")
             data = r.json()
             body = data.get("response", data)
-            code = str(body.get("header", {}).get("resultCode", "00"))
+            if "header" not in body:
+                raise ApiError(f"HTTP {r.status_code} 형식이 다른 응답: {text[:200]}")
+            code = str(body["header"].get("resultCode", ""))
             if code not in ("00", "0", "000"):
                 raise ApiError(f"resultCode={code} {body.get('header', {}).get('resultMsg', '')}")
             return body
@@ -76,10 +78,10 @@ def items_of(body: dict) -> list[dict]:
     return list(items or [])
 
 
-def fetch_all(url: str, params: dict) -> list[dict]:
+def fetch_all(url: str, params: dict, size: int) -> list[dict]:
     out, page = [], 1
     while True:
-        body = get_json(url, {**params, "pageNo": page, "numOfRows": PAGE_SIZE, "type": "json"})
+        body = get_json(url, {**params, "pageNo": page, "numOfRows": size, "type": "json"})
         items = items_of(body)
         out.extend(items)
         total = int((body.get("body") or {}).get("totalCount") or 0)
@@ -159,7 +161,7 @@ def collect_icn(day: dt.date, key: str, raw_dir) -> list[dict]:
             items = fetch_all(f"{ICN_BASE}/{op}", {
                 "serviceKey": key, "searchdtCode": "S", "searchDate": day.strftime("%Y%m%d"),
                 "searchFrom": "0000", "searchTo": "2400", "passengerOrCargo": service,
-            })
+            }, PAGE_SIZE["icn"])
             save_raw(raw_dir / f"icn_{direction}_{service}.json.gz", items)
             for it in items:
                 other = it.get("airportCode")
@@ -195,7 +197,7 @@ def collect_kac(day: dt.date, key: str, raw_dir) -> list[dict]:
             items = fetch_all(f"{KAC_BASE}/{op}", {
                 "serviceKey": key, "searchday": day.strftime("%Y%m%d"),
                 "from_time": "0000", "to_time": "2359", "airport_code": airport,
-            })
+            }, PAGE_SIZE["kac"])
             save_raw(raw_dir / f"kac_{airport}_{direction}.json.gz", items)
             for it in items:
                 dep_code = it.get("depAirportCode") or ""
@@ -251,6 +253,8 @@ def collect_day(day: dt.date, key: str) -> bool:
     for name, fn in (("인천", collect_icn), ("한국공항공사", collect_kac)):
         try:
             got = fn(day, key, raw_dir)
+            if not got:
+                raise ApiError("0건 — 응답이 비어 있음")
             rows.extend(got)
             print(f"  {name}: {len(got)}건")
         except ApiError as e:
@@ -277,7 +281,8 @@ def preflight(key: str, day: dt.date, show: int = 300) -> None:
     """수집 전에 두 API 에 한 번씩 물어 연결·인증 상태를 바로 보여준다."""
     checks = [
         ("인천", f"{ICN_BASE}/getFltDeparturesDeOdp",
-         {"searchdtCode": "S", "searchDate": day.strftime("%Y%m%d"), "passengerOrCargo": "P"}),
+         {"searchdtCode": "S", "searchDate": day.strftime("%Y%m%d"), "passengerOrCargo": "P",
+          "searchFrom": "0000", "searchTo": "2400"}),
         ("한국공항공사", f"{KAC_BASE}/depart",
          {"searchday": day.strftime("%Y%m%d"), "airport_code": "GMP"}),
     ]
@@ -287,7 +292,7 @@ def preflight(key: str, day: dt.date, show: int = 300) -> None:
         try:
             r = requests.get(url, params={**params, "serviceKey": key, "pageNo": 1, "numOfRows": 1, "type": "json"},
                              timeout=(10, 30))
-            head = re.sub(r"\s+", " ", r.text[:show])
+            head = re.sub(r"\s+", " ", r.text[:show]) if show else ""
             print(f"  점검 {name}: HTTP {r.status_code} ({time.time() - t0:.1f}초) {head}")
             reachable += 1
         except requests.RequestException as e:
@@ -346,7 +351,7 @@ def main():
     if args.check:
         diagnose(key, days[0])
         return
-    preflight(key, days[0])
+    preflight(key, days[0], show=0)
 
     ok = 0
     for day in days:
