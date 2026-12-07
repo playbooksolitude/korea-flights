@@ -1,0 +1,17 @@
+Package: koreaflights
+Type: Package
+Title: Flights that Departed Korean Airports
+Version: 0.0.0.9000
+Authors@R: person("Yohan", "Choi", role = c("aut", "cre"), email = "playbooksolitude@users.noreply.github.com")
+Description: On-time data for all flights that departed the 15 airports in
+    South Korea (Incheon and the 14 airports run by Korea Airports Corporation),
+    collected daily from the Korean public data portal (data.go.kr) since
+    December 2026. Also includes useful metadata on airlines, airports and planes.
+    Modelled after the nycflights13 and nycflights23 packages.
+License: CC0
+Encoding: UTF-8
+LazyData: true
+LazyDataCompression: xz
+Depends: R (>= 3.5.0)
+Suggests: dplyr, tibble
+URL: https://github.com/playbooksolitude/korea-flights

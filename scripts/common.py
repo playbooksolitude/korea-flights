@@ -2,9 +2,11 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "data"
-RAW = DATA / "raw"
-FLIGHTS = DATA / "flights"
+ARCHIVE = ROOT / "archive"          # 매일 쌓는 원본·일별 표 (R 패키지에는 안 들어감)
+RAW = ARCHIVE / "raw"
+FLIGHTS = ARCHIVE / "flights"
+DATASET = ROOT / "dataset"          # 데이터셋 CSV (flights, airlines, airports, planes)
+PKG_DATA = ROOT / "data"            # R 패키지 데이터 (.rda)
 SITE_DATA = ROOT / "site" / "data"
 
 # 전국 15개 공항 (IATA 코드, 국문명). 인천은 인천국제공항공사, 나머지는 한국공항공사 API.

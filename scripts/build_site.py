@@ -1,4 +1,4 @@
-"""data/flights 의 일별 CSV 를 읽어 대시보드용 JSON 을 만든다.
+"""archive/flights 의 일별 CSV 를 읽어 대시보드용 JSON 을 만든다.
 
   site/data/summary.json      날짜 × 공항 × 출도착 × 국내/국제 × 항공사 집계 (추이·순위용)
   site/data/days/<날짜>.json  그날의 항공편 목록 (표·시간대 차트용)

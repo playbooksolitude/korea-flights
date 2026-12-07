@@ -1,0 +1,12 @@
+^\.github$
+^archive$
+^dataset$
+^data-raw$
+^scripts$
+^site$
+^vercel\.json$
+^requirements\.txt$
+^README\.md$
+^CLAUDE\.md$
+^.*\.Rproj$
+^\.Rproj\.user$

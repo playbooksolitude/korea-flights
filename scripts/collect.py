@@ -4,7 +4,7 @@
   python scripts/collect.py --date 20261206 # 특정 날짜 하나
 
 환경변수 DATA_GO_KR_KEY 에 공공데이터포털 인증키가 있어야 한다 (Decoding/Encoding 둘 다 받음).
-원본 응답은 data/raw/YYYY/YYYY-MM-DD/*.json.gz 로, 정리된 표는 data/flights/YYYY/YYYY-MM-DD.csv 로 저장한다.
+원본 응답은 archive/raw/YYYY/YYYY-MM-DD/*.json.gz 로, 정리된 표는 archive/flights/YYYY/YYYY-MM-DD.csv 로 저장한다.
 """
 from __future__ import annotations
 
