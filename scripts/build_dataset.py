@@ -1,6 +1,6 @@
 """archive/flights 의 일별 표를 nycflights13 과 같은 다섯 표 구조의 데이터셋으로 만든다.
 
-  dataset/flights.csv.gz   한국 15개 공항에서 출발한 모든 항공편 (nycflights13::flights 대응)
+  dataset/flights.csv.gz   한국 15개 공항을 오간 모든 항공편, 한 편에 한 줄 (nycflights13::flights 대응)
   dataset/airlines.csv     항공사 코드와 이름
   dataset/airports.csv     공항 코드·이름·위경도 (OurAirports, 퍼블릭 도메인)
   dataset/planes.csv       인천 기록에서 본 항공기 등록기호별 기종
@@ -10,7 +10,6 @@ R 패키지용 .rda 는 data-raw/build_rda.R 이 이 CSV 들을 읽어 만든다
 """
 from __future__ import annotations
 
-import bisect
 import csv
 import datetime as dt
 import gzip
@@ -21,9 +20,9 @@ import urllib.request
 from collections import Counter, defaultdict
 
 from common import AIRPORTS, ARCHIVE, DATASET, FLIGHTS
+from linking import Linker, geo_line, korean_airports
 
 OURAIRPORTS_URL = "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv"
-MAX_BLOCK_HOURS = 16  # 출발 예정과 도착 예정이 이보다 멀면 같은 편으로 보지 않는다
 
 # 기종 코드 → (제조사, 모델). 인천 API 의 aircraftSubtype 은 IATA 3자리 코드이고, ICAO 4자리가 올 때도 대비한다.
 AIRCRAFT = {
@@ -69,7 +68,7 @@ AIRCRAFT = {
 FLIGHT_COLS = ["year", "month", "day", "dep_time", "sched_dep_time", "dep_delay",
                "arr_time", "sched_arr_time", "arr_delay", "carrier", "flight", "tailnum",
                "origin", "dest", "distance", "hour", "minute", "time_hour",
-               "line", "cancelled", "status", "aircraft_type"]
+               "line", "scope", "cancelled", "status", "aircraft_type"]
 
 
 def to_dt(s: str) -> dt.datetime | None:
@@ -126,23 +125,10 @@ def build():
         sys.exit("archive/flights 에 데이터가 없어요.")
     DATASET.mkdir(exist_ok=True)
 
-    # 도착 기록: (도착 공항, 편명) → 예정 도착 시각 목록
-    arrivals = defaultdict(list)
+    kr = korean_airports()
     for r in archive:
-        if r["direction"] == "arr" and r["sched_time"]:
-            arrivals[(r["airport"], r["flight_id"])].append((to_dt(r["sched_time"]), r))
-    for v in arrivals.values():
-        v.sort(key=lambda x: x[0])
-
-    def find_arrival(dep):
-        lst = arrivals.get((dep["dest"], dep["flight_id"]))
-        sd = to_dt(dep["sched_time"])
-        if not lst or not sd:
-            return None
-        i = bisect.bisect_right([t for t, _ in lst], sd)
-        if i < len(lst) and (lst[i][0] - sd) <= dt.timedelta(hours=MAX_BLOCK_HOURS):
-            return lst[i][1]
-        return None
+        r["line"] = geo_line(r["origin"], r["dest"], kr)
+    linker = Linker(archive)
 
     airports_db = load_ourairports(ARCHIVE / "ourairports.csv.gz")
     coords = {}
@@ -152,44 +138,56 @@ def build():
         except ValueError:
             pass
 
+    # 한 줄 = 항공편 하나.
+    #   국내선(domestic): 출발 공항의 출발 기록 + 도착 공항의 도착 기록을 이은 한 줄
+    #   국제선 출국(outbound): 한국 출발 기록만 (해외 도착 기록은 없음)
+    #   국제선 입국(inbound): 한국 도착 기록만 (해외 출발 기록은 없음)
+    legs, used_dep = [], set()
+    for r in sorted(archive, key=lambda r: (r["sched_time"], r["airport"], r["flight_id"])):
+        if r["direction"] == "dep":
+            arr = linker.partner(r)
+            if arr is not None:
+                used_dep.add(id(arr))
+            legs.append((r, arr))
+    for r in archive:
+        if r["direction"] == "arr" and id(r) not in used_dep:
+            legs.append((linker.partner(r), r))   # 국내선인데 출발 기록이 없으면 dep 은 None
+
     flights, carriers, used_airports, plane_seen = [], {}, set(), defaultdict(list)
-    deps = sorted((r for r in archive if r["direction"] == "dep"),
-                  key=lambda r: (r["sched_time"], r["origin"], r["flight_id"]))
-    for d in deps:
-        sd, ad = to_dt(d["sched_time"]), to_dt(d["actual_time"])
-        if not sd:
-            continue
-        cancelled = d["cancelled"] == "1"
-        arr = find_arrival(d) if d["dest"] in AIRPORTS else None
+    for dep, arr in legs:
+        base = dep or arr
+        sd = to_dt(dep["sched_time"]) if dep else None
+        ad = to_dt(dep["actual_time"]) if dep and dep["cancelled"] != "1" else None
         sa = to_dt(arr["sched_time"]) if arr else None
         aa = to_dt(arr["actual_time"]) if arr and arr["cancelled"] != "1" else None
+        key_t = sd or sa
+        if not key_t:
+            continue
+        cancelled = (dep is not None and dep["cancelled"] == "1") or (arr is not None and arr["cancelled"] == "1")
+        scope = "domestic" if base["line"] == "D" else ("outbound" if dep is not None else "inbound")
         dist = ""
-        if d["origin"] in coords and d["dest"] in coords:
-            dist = round(haversine_km(coords[d["origin"]], coords[d["dest"]]))
+        if base["origin"] in coords and base["dest"] in coords:
+            dist = round(haversine_km(coords[base["origin"]], coords[base["dest"]]))
         flights.append({
-            "year": sd.year, "month": sd.month, "day": sd.day,
-            "dep_time": "" if cancelled else hhmm(ad),
-            "sched_dep_time": hhmm(sd),
-            "dep_delay": "" if cancelled else d["delay"],
+            "year": key_t.year, "month": key_t.month, "day": key_t.day,
+            "dep_time": hhmm(ad), "sched_dep_time": hhmm(sd),
+            "dep_delay": dep["delay"] if dep and dep["cancelled"] != "1" else "",
             "arr_time": hhmm(aa), "sched_arr_time": hhmm(sa),
-            "arr_delay": int((aa - sa).total_seconds() // 60) if aa and sa else "",
-            "carrier": d["carrier"], "flight": d["flight"], "tailnum": d["tailnum"],
-            "origin": d["origin"], "dest": d["dest"], "distance": dist,
-            "hour": sd.hour, "minute": sd.minute, "time_hour": sd.strftime("%Y-%m-%d %H:00:00"),
-            "line": d["line"], "cancelled": int(cancelled), "status": d["status"],
-            "aircraft_type": d["aircraft_type"],
+            "arr_delay": arr["delay"] if arr and arr["cancelled"] != "1" else "",
+            "carrier": base["carrier"], "flight": base["flight"],
+            "tailnum": (dep or {}).get("tailnum") or (arr or {}).get("tailnum", ""),
+            "origin": base["origin"], "dest": base["dest"], "distance": dist,
+            "hour": key_t.hour, "minute": key_t.minute, "time_hour": key_t.strftime("%Y-%m-%d %H:00:00"),
+            "line": base["line"], "scope": scope, "cancelled": int(cancelled), "status": base["status"],
+            "aircraft_type": (dep or {}).get("aircraft_type") or (arr or {}).get("aircraft_type", ""),
         })
-        if d["carrier"]:
-            carriers.setdefault(d["carrier"], Counter())[d["airline"]] += 1
-        used_airports.update([d["origin"], d["dest"]])
-        if d["tailnum"]:
-            plane_seen[d["tailnum"]].append(d)
-
-    # 인천 도착편에도 등록기호가 있으니 planes 에는 함께 넣는다
-    for r in archive:
-        if r["direction"] == "arr" and r["tailnum"]:
-            plane_seen[r["tailnum"]].append(r)
-            used_airports.add(r["origin"])
+        if base["carrier"]:
+            carriers.setdefault(base["carrier"], Counter())[base["airline"]] += 1
+        used_airports.update([base["origin"], base["dest"]])
+        for r in (dep, arr):
+            if r is not None and r["tailnum"]:
+                plane_seen[r["tailnum"]].append(r)
+    flights.sort(key=lambda f: (f["time_hour"], f["origin"], f["carrier"], f["flight"]))
 
     with gzip.open(DATASET / "flights.csv.gz", "wt", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FLIGHT_COLS)
@@ -224,8 +222,10 @@ def build():
             dates = sorted(r["date"] for r in seen)
             w.writerow([tail, typ, man, model, car[0][0] if car else "", dates[0], dates[-1], len(seen)])
 
-    n_arr = sum(1 for r in flights if r["arr_time"])
-    print(f"flights {len(flights)}편 (도착 시각 연결 {n_arr}편) · airlines {len(carriers)} · "
+    sc = Counter(r["scope"] for r in flights)
+    n_both = sum(1 for r in flights if r["sched_dep_time"] and r["sched_arr_time"])
+    print(f"flights {len(flights)}편 (국내 {sc['domestic']}, 출국 {sc['outbound']}, 입국 {sc['inbound']}; "
+          f"출발·도착 둘 다 있는 편 {n_both}) · airlines {len(carriers)} · "
           f"airports {len(used_airports)} · planes {len(plane_seen)}")
     print(f"기간: {flights[0]['time_hour'][:10]} ~ {flights[-1]['time_hour'][:10]}")
 

@@ -79,6 +79,18 @@ tr.sel td { background: #FFF1F3; }
 .b-mute { background: #F1F3F4; color: var(--text-secondary); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .toolbar .count { color: var(--text-secondary); font-size: 12px; margin-left: auto; }
+.range { display: inline-flex; align-items: center; gap: 6px; }
+.range select { min-width: 128px; }
+.tilde { color: var(--text-secondary); }
+.presets { display: inline-flex; gap: 6px; align-self: end; }
+.presets button { font: inherit; font-size: 13px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary); border-radius: 16px; padding: 6px 12px; cursor: pointer; }
+.presets button:hover { border-color: var(--skb-red); color: var(--skb-red); }
+.presets button[aria-pressed=true] { background: #FFF1F3; border-color: var(--skb-red); color: var(--skb-red); font-weight: 600; }
+.coverage { font-size: 13px; color: var(--text-secondary); padding: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.coverage .warn { color: var(--status-warn); background: #FFF4E5; border-radius: 6px; padding: 3px 8px; font-weight: 600; }
+.coverage .bad { color: var(--status-bad); background: #FDECEC; border-radius: 6px; padding: 3px 8px; font-weight: 600; }
+.coverage .info { color: var(--text-secondary); background: #F1F3F4; border-radius: 6px; padding: 3px 8px; }
+td.sub { color: var(--text-secondary); }
 [hidden] { display: none !important; }
 .more { display: block; margin: 10px auto 0; font: inherit; border: 1px solid var(--border); background: var(--bg-card); border-radius: 8px; padding: 6px 16px; cursor: pointer; }
 footer { color: var(--text-secondary); font-size: 12px; padding: 8px 0 32px; }
@@ -95,7 +107,12 @@ footer a { color: var(--text-secondary); }
     <h1><span>✈</span> 전국 15개 공항 운항 현황</h1>
     <div class="sub" id="sub">불러오는 중…</div>
     <div class="filters">
-      <label>날짜<select id="f-date"></select></label>
+      <label>기간
+        <span class="range"><select id="f-start" aria-label="시작일"></select><span class="tilde">~</span><select id="f-end" aria-label="종료일"></select></span>
+      </label>
+      <span class="presets" id="presets">
+        <button data-p="last">어제</button><button data-p="7">최근 7일</button><button data-p="month">이번 달</button><button data-p="all">전체</button>
+      </span>
       <label>공항<select id="f-airport"></select></label>
       <label>구분
         <span class="seg" id="f-dir">
@@ -105,6 +122,7 @@ footer a { color: var(--text-secondary); }
       <label>노선<select id="f-line"><option value="">전체</option><option value="D">국내선</option><option value="I">국제선</option></select></label>
       <label>여객/화물<select id="f-service"><option value="P">여객기</option><option value="C">화물기 (인천)</option><option value="">전체</option></select></label>
     </div>
+    <div class="coverage" id="coverage"></div>
   </div>
 </header>
 
@@ -114,7 +132,7 @@ footer a { color: var(--text-secondary); }
   <section class="grid2">
     <div class="card">
       <h2>일별 운항편</h2>
-      <p class="desc">코드쉐어 판매편을 뺀 실제 운항편 수</p>
+      <p class="desc">코드쉐어 판매편을 뺀 실제 운항편 수 · 진한 막대가 선택 기간</p>
       <div class="chart" id="c-daily"></div>
     </div>
     <div class="card">
@@ -127,12 +145,12 @@ footer a { color: var(--text-secondary); }
   <section class="grid2">
     <div class="card">
       <h2>시간대별 운항편</h2>
-      <p class="desc" id="d-hourly">예정 시각 기준</p>
+      <p class="desc" id="d-hourly">예정 시각 기준, 선택 기간 합계</p>
       <div class="chart" id="c-hourly"></div>
     </div>
     <div class="card">
       <h2>시간대별 평균 지연</h2>
-      <p class="desc">결항을 뺀 편의 평균 (일찍 출발한 편은 0분으로 계산)</p>
+      <p class="desc">결항을 뺀 편의 평균 (일찍 출발·도착한 편은 0분으로 계산)</p>
       <div class="chart" id="c-hourdelay"></div>
     </div>
   </section>
@@ -165,22 +183,30 @@ footer a { color: var(--text-secondary); }
 </main>
 
 <footer class="wrap" id="footer">
-  출처: 공공데이터포털 — 인천국제공항공사 항공기 운항 현황 상세 조회, 한국공항공사 실시간 항공기 운항정보 조회. 매일 새벽 전날 실적을 모아요.
+  출처: 공공데이터포털 — 인천국제공항공사 항공기 운항 현황 상세 조회, 한국공항공사 실시간 항공기 운항정보 조회. 매일 두 번 어제~3일 전 실적을 모아요. 국내선·국제선은 출발·도착 공항이 모두 한국인지로 나눠요.
 </footer>
 
 <div class="tip" id="tip"></div>
 
 <script>
 const $ = (s) => document.querySelector(s);
-const state = { date: "", airport: "", dir: "dep", line: "", service: "P", q: "", status: "", sort: "time", limit: 200 };
-let S = null;          // summary.json
-const dayCache = {};   // date -> rows
+const MAX_DETAIL_DAYS = 7;  // 하루치 파일(약 430KB)을 불러오는 목록·시간대 차트의 최대 기간
+const state = { start: "", end: "", airport: "", dir: "dep", line: "", service: "P", q: "", status: "", sort: "time", limit: 200 };
+let S = null;            // summary.json
+let DATES = [];          // 연속 날짜 목록 (빠진 날 포함)
+const DMAP = {};         // date -> 수집 상태
+const dayCache = {};     // date -> rows
 
 const fmt = (n) => (n == null || isNaN(n)) ? "–" : Math.round(n).toLocaleString("ko-KR");
 const pct = (a, b) => b ? (a / b * 100) : null;
 const fmtPct = (v) => v == null ? "–" : v.toFixed(1) + "%";
 const apName = (c) => (S.airports[c] ? S.airports[c] + " " : "") + c;
+const WD = "일월화수목금토";
+const wd = (d) => WD[new Date(d + "T00:00:00+09:00").getDay()];
 const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+const inRange = (d) => d >= state.start && d <= state.end;
+const rangeDates = () => DATES.filter(inRange);
+const srcName = { icn: "인천", kac: "한국공항공사" };
 
 async function load() {
   try {
@@ -193,19 +219,24 @@ async function load() {
   S.recs = S.rows.map(r => ({ date: r[idx.date], airport: r[idx.airport], dir: r[idx.direction], line: r[idx.line],
     service: r[idx.service], carrier: r[idx.carrier], flights: r[idx.flights], cancelled: r[idx.cancelled],
     known: r[idx.delay_known], delayed: r[idx.delayed], dsum: r[idx.delay_sum] }));
-  const dates = S.dates.map(d => d.date);
-  if (!dates.length) { $("#sub").textContent = "아직 수집된 데이터가 없어요."; return; }
-  $("#sub").textContent = `${dates[0]} ~ ${dates[dates.length - 1]} · ${dates.length}일치 · 갱신 ${S.generated_at} · 지연 기준 ${S.delay_threshold}분`;
+  S.dates.forEach(d => DMAP[d.date] = d);
+  DATES = S.dates.map(d => d.date);
+  if (!DATES.length) { $("#sub").textContent = "아직 수집된 데이터가 없어요."; return; }
+  $("#sub").textContent = `${DATES[0]} ~ ${DATES[DATES.length - 1]} · ${DATES.length}일 · 갱신 ${S.generated_at} · 지연 기준 ${S.delay_threshold}분`;
 
-  const fd = $("#f-date");
-  fd.append(el("option", { value: "" }, "전체 기간"));
-  [...dates].reverse().forEach(d => fd.append(el("option", { value: d }, d + " (" + "일월화수목금토"[new Date(d + "T00:00:00+09:00").getDay()] + ")")));
-  state.date = dates[dates.length - 1]; fd.value = state.date;
+  const fs = $("#f-start"), fe = $("#f-end");
+  DATES.forEach(d => {
+    const label = `${d} (${wd(d)})${DMAP[d].status === "missing" ? " · 없음" : ""}`;
+    fs.append(el("option", { value: d }, label)); fe.append(el("option", { value: d }, label));
+  });
+  setPreset("last");
+
+  fs.onchange = () => { state.start = fs.value; if (state.end < state.start) state.end = state.start; afterRange(null); };
+  fe.onchange = () => { state.end = fe.value; if (state.start > state.end) state.start = state.end; afterRange(null); };
+  document.querySelectorAll("#presets button").forEach(b => b.onclick = () => setPreset(b.dataset.p));
   const fa = $("#f-airport");
   fa.append(el("option", { value: "" }, "전체 공항"));
   Object.keys(S.airports).forEach(c => fa.append(el("option", { value: c }, apName(c))));
-
-  fd.onchange = () => { state.date = fd.value; render(); };
   fa.onchange = () => { state.airport = fa.value; render(); };
   $("#f-line").onchange = (e) => { state.line = e.target.value; render(); };
   $("#f-service").onchange = (e) => { state.service = e.target.value; render(); };
@@ -221,15 +252,32 @@ async function load() {
   render();
 }
 
+function setPreset(p) {
+  const have = DATES.filter(d => DMAP[d].status !== "missing");
+  const last = have[have.length - 1] || DATES[DATES.length - 1];
+  if (p === "last") { state.start = state.end = last; }
+  else if (p === "7") { state.end = last; state.start = DATES[Math.max(0, DATES.indexOf(last) - 6)]; }
+  else if (p === "month") { state.end = last; state.start = DATES.find(d => d.slice(0, 7) === last.slice(0, 7)); }
+  else { state.start = DATES[0]; state.end = last; }
+  afterRange(p);
+}
+function afterRange(preset) {
+  $("#f-start").value = state.start; $("#f-end").value = state.end;
+  document.querySelectorAll("#presets button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === preset));
+  state.limit = 200;
+  render();
+}
+
 // ── 집계 ──
 function match(r, { ignoreDate = false, ignoreAirport = false } = {}) {
-  return (ignoreDate || !state.date || r.date === state.date)
+  return (ignoreDate || inRange(r.date))
     && (ignoreAirport || !state.airport || r.airport === state.airport)
     && r.dir === state.dir
     && (!state.line || r.line === state.line)
     && (!state.service || r.service === state.service);
 }
 function sum(recs) {
+  // 평균은 날짜별 평균을 다시 평균 내지 않고, 기간 전체의 합으로 계산한다
   const t = { flights: 0, cancelled: 0, known: 0, delayed: 0, dsum: 0 };
   recs.forEach(r => { t.flights += r.flights; t.cancelled += r.cancelled; t.known += r.known; t.delayed += r.delayed; t.dsum += r.dsum; });
   t.ontime = t.known ? 100 - pct(t.delayed, t.known) : null;
@@ -242,35 +290,53 @@ function groupBy(recs, key) {
   recs.forEach(r => { const k = r[key]; if (!m.has(k)) m.set(k, []); m.get(k).push(r); });
   return m;
 }
+const dirKo = () => state.dir === "dep" ? "출발" : "도착";
+const scopeText = () => (state.start === state.end ? `${state.start}(${wd(state.start)})` : `${state.start} ~ ${state.end}`)
+  + " · " + (state.airport ? apName(state.airport) : "전체 공항") + " " + dirKo();
 
 function render() {
-  const dirKo = state.dir === "dep" ? "출발" : "도착";
+  renderCoverage();
   const cur = sum(S.recs.filter(r => match(r)));
-  renderKpis(cur, dirKo);
+  renderKpis(cur);
 
-  // 일별
   const byDate = groupBy(S.recs.filter(r => match(r, { ignoreDate: true })), "date");
-  const daily = S.dates.map(d => ({ x: d, t: sum(byDate.get(d.date) || []) }));
-  barChart($("#c-daily"), daily.map(d => ({ label: d.x.date.slice(5), full: d.x.date, v: d.t.flights,
-    tip: [[fmt(d.t.flights) + "편", dirKo], [fmt(d.t.cancelled) + "편", "결항"]] , sel: d.x.date === state.date })), { color: "var(--skb-red)" });
-  $("#d-delay").textContent = `${S.delay_threshold}분 이상 늦은 편의 비율 (결항 제외)`;
-  barChart($("#c-delay"), daily.map(d => ({ label: d.x.date.slice(5), full: d.x.date, v: d.t.delayRate,
-    tip: [[fmtPct(d.t.delayRate), "지연율"], [fmt(d.t.delayed) + " / " + fmt(d.t.known) + "편", "지연 / 실적 확인"]], sel: d.x.date === state.date })),
-    { color: "var(--skb-orange)", unit: "%" });
+  const daily = DATES.map(d => ({ d, t: sum(byDate.get(d) || []), info: DMAP[d] }));
+  const note = (x) => x.info.status === "missing" ? [["수집된 데이터 없음", ""]]
+    : x.info.status === "partial" ? [["⚠ 불완전: " + x.info.missing.map(s => srcName[s]).join("·") + " 누락", ""]] : [];
+  barChart($("#c-daily"), daily.map(x => ({ label: x.d.slice(5), full: `${x.d} (${wd(x.d)})`, v: x.info.status === "missing" ? null : x.t.flights,
+    tip: [[fmt(x.t.flights) + "편", dirKo()], [fmt(x.t.cancelled) + "편", "결항"], ...note(x)],
+    sel: inRange(x.d), flag: x.info.status === "partial" })), { color: "var(--skb-red)" });
+  $("#d-delay").textContent = `${S.delay_threshold}분 이상 늦은 편의 비율 (결항 제외) · 진한 막대가 선택 기간`;
+  barChart($("#c-delay"), daily.map(x => ({ label: x.d.slice(5), full: `${x.d} (${wd(x.d)})`, v: x.info.status === "missing" ? null : x.t.delayRate,
+    tip: [[fmtPct(x.t.delayRate), "지연율"], [fmt(x.t.delayed) + " / " + fmt(x.t.known) + "편", "지연 / 실적 확인"], ...note(x)],
+    sel: inRange(x.d), flag: x.info.status === "partial" })), { color: "var(--skb-orange)", unit: "%" });
 
   renderAirports();
-  renderCarriers(dirKo);
-  renderDay();
+  renderCarriers();
+  renderDetail();
 }
 
-function renderKpis(t, dirKo) {
+function renderCoverage() {
+  const ds = rangeDates().map(d => DMAP[d]);
+  const box = $("#coverage"); box.replaceChildren();
+  const wk = ds.filter(d => d.weekend).length;
+  box.append(el("span", {}, `선택 기간 ${ds.length}일 (평일 ${ds.length - wk}일 · 주말 ${wk}일)`));
+  const missing = ds.filter(d => d.status === "missing"), partial = ds.filter(d => d.status === "partial");
+  if (missing.length) box.append(el("span", { class: "bad" }, `데이터 없는 날 ${missing.length}일: ${missing.map(d => d.date.slice(5)).join(", ")} — 합계에서 빠져 있어요`));
+  if (partial.length) box.append(el("span", { class: "warn" }, `⚠ 불완전한 날 ${partial.length}일: ` +
+    partial.map(d => `${d.date.slice(5)}(${d.missing.map(s => srcName[s]).join("·")} 누락)`).join(", ") + " — 합계가 실제보다 적어요"));
+  const prov = ds.filter(d => d.provisional);
+  if (prov.length) box.append(el("span", { class: "info" }, `최근 ${prov.length}일은 확정 전 (다음 수집 때 바뀔 수 있음)`));
+}
+
+function renderKpis(t) {
   const box = $("#kpis"); box.replaceChildren();
-  const scope = (state.date || "전체 기간") + " · " + (state.airport ? apName(state.airport) : "전체 공항") + " " + dirKo;
+  const n = rangeDates().filter(d => DMAP[d].status !== "missing").length;
   const items = [
-    ["운항편", fmt(t.flights), "편", scope],
+    ["운항편", fmt(t.flights), "편", n > 1 ? `하루 평균 ${fmt(t.flights / n)}편 · ${scopeText()}` : scopeText()],
     ["결항", fmt(t.cancelled), "편", "결항률 " + fmtPct(pct(t.cancelled, t.flights))],
     ["정시율", t.ontime == null ? "–" : t.ontime.toFixed(1), "%", `${S.delay_threshold}분 미만 · ${fmt(t.known)}편 기준`],
-    ["평균 지연", t.avg == null ? "–" : t.avg.toFixed(1), "분", "결항 제외, 조기 출발은 0분"],
+    ["평균 지연", t.avg == null ? "–" : t.avg.toFixed(1), "분", "결항 제외, 일찍 온 편은 0분"],
   ];
   items.forEach(([label, value, unit, note]) => {
     const c = el("div", { class: "card kpi" });
@@ -281,22 +347,27 @@ function renderKpis(t, dirKo) {
   });
 }
 
+function tableHead(tb, cols) {
+  const h = el("tr"); cols.forEach((x, i) => h.append(el("th", i ? {} : { class: "l" }, x)));
+  const th = el("thead"); th.append(h); tb.append(th);
+  const body = el("tbody"); tb.append(body); return body;
+}
+function barCell(text, ratio, color) {
+  const td = el("td"); const bc = el("div", { class: "bar-cell" });
+  const bar = el("i"); bar.style.width = Math.max(0, ratio * 70) + "px"; if (color) bar.style.background = color;
+  bc.append(el("span", {}, text), bar); td.append(bc); return td;
+}
+
 function renderAirports() {
-  const recs = S.recs.filter(r => match(r, { ignoreAirport: true }));
-  const by = groupBy(recs, "airport");
+  const by = groupBy(S.recs.filter(r => match(r, { ignoreAirport: true })), "airport");
   const rows = Object.keys(S.airports).map(c => ({ c, t: sum(by.get(c) || []) }));
   const max = Math.max(1, ...rows.map(r => r.t.flights));
   const tb = $("#t-airport"); tb.replaceChildren();
-  const h = el("tr"); ["공항", "운항편", "결항", "정시율", "평균 지연"].forEach((x, i) => h.append(el("th", i ? {} : { class: "l" }, x)));
-  { const th = el("thead"); th.append(h); tb.append(th); }
-  const body = el("tbody"); tb.append(body);
+  const body = tableHead(tb, ["공항", "운항편", "결항", "정시율", "평균 지연"]);
   rows.forEach(({ c, t }) => {
     const tr = el("tr", { class: "click" + (state.airport === c ? " sel" : ""), tabindex: "0" });
-    tr.append(el("td", {}, apName(c)));
-    const td = el("td"); const bc = el("div", { class: "bar-cell" });
-    const bar = el("i"); bar.style.width = (t.flights / max * 70) + "px";
-    bc.append(el("span", {}, fmt(t.flights)), bar); td.append(bc); tr.append(td);
-    tr.append(el("td", {}, fmt(t.cancelled)), el("td", {}, fmtPct(t.ontime)), el("td", {}, t.avg == null ? "–" : t.avg.toFixed(1) + "분"));
+    tr.append(el("td", {}, apName(c)), barCell(fmt(t.flights), t.flights / max),
+      el("td", {}, fmt(t.cancelled)), el("td", {}, fmtPct(t.ontime)), el("td", {}, t.avg == null ? "–" : t.avg.toFixed(1) + "분"));
     const pick = () => { state.airport = state.airport === c ? "" : c; $("#f-airport").value = state.airport; render(); };
     tr.onclick = pick; tr.onkeydown = (e) => { if (e.key === "Enter") pick(); };
     body.append(tr);
@@ -304,59 +375,57 @@ function renderAirports() {
 }
 
 function renderCarriers() {
-  const recs = S.recs.filter(r => match(r));
-  const by = groupBy(recs, "carrier");
-  const MIN = state.date ? 5 : 20;
-  $("#d-carrier").textContent = `실적이 확인된 편이 ${MIN}편 이상인 항공사 · 정시율 높은 순`;
+  const by = groupBy(S.recs.filter(r => match(r)), "carrier");
+  const MIN = 5 * Math.max(1, rangeDates().length);
+  $("#d-carrier").textContent = `실적이 확인된 편이 ${MIN}편(하루 5편) 이상인 항공사 · 정시율 높은 순`;
   const rows = [...by.entries()].filter(([c]) => c).map(([c, rs]) => ({ c, t: sum(rs) }))
     .filter(r => r.t.known >= MIN).sort((a, b) => b.t.ontime - a.t.ontime);
   const tb = $("#t-carrier"); tb.replaceChildren();
-  const h = el("tr"); ["항공사", "운항편", "결항", "정시율", "평균 지연"].forEach((x, i) => h.append(el("th", i ? {} : { class: "l" }, x)));
-  { const th = el("thead"); th.append(h); tb.append(th); }
-  const body = el("tbody"); tb.append(body);
+  const body = tableHead(tb, ["항공사", "운항편", "결항", "정시율", "평균 지연"]);
   if (!rows.length) { const tr = el("tr"); tr.append(el("td", { colspan: 5, class: "l" }, "조건에 맞는 항공사가 없어요")); body.append(tr); return; }
   rows.forEach(({ c, t }) => {
     const tr = el("tr");
-    tr.append(el("td", {}, (S.carriers[c] || "") + " " + c));
-    const td = el("td"); const bc = el("div", { class: "bar-cell" });
-    const bar = el("i"); bar.style.width = ((t.ontime || 0) * 0.6) + "px"; bar.style.background = "var(--skb-orange)";
-    tr.append(el("td", {}, fmt(t.flights)), el("td", {}, fmt(t.cancelled)));
-    bc.append(el("span", {}, fmtPct(t.ontime)), bar); td.append(bc); tr.append(td);
-    tr.append(el("td", {}, t.avg == null ? "–" : t.avg.toFixed(1) + "분"));
+    tr.append(el("td", {}, (S.carriers[c] || "") + " " + c), el("td", {}, fmt(t.flights)), el("td", {}, fmt(t.cancelled)),
+      barCell(fmtPct(t.ontime), (t.ontime || 0) / 100, "var(--skb-orange)"), el("td", {}, t.avg == null ? "–" : t.avg.toFixed(1) + "분"));
     body.append(tr);
   });
 }
 
-// ── 하루치 항공편 ──
+// ── 하루치 항공편 (기간이 7일 이하일 때) ──
 async function getDay(date) {
   if (dayCache[date]) return dayCache[date];
   const j = await (await fetch(`data/days/${date}.json`, { cache: "no-cache" })).json();
-  const ix = {}; j.fields.forEach((f, i) => ix[f] = i);
   dayCache[date] = j.rows.map(r => {
-    const o = {}; j.fields.forEach((f, i) => o[f] = r[i]);
-    o.delay = o.delay === "" ? null : +o.delay; o.cancelled = o.cancelled === "1"; o.is_master = o.is_master === "1";
+    const o = { date }; j.fields.forEach((f, i) => o[f] = r[i]);
+    o.delay = o.delay === "" ? null : +o.delay; o.cancelled = o.cancelled === "1";
+    o.p_delay = o.p_delay === "" || o.p_delay == null ? null : +o.p_delay; o.p_cancelled = o.p_cancelled === "1";
     return o;
   });
   return dayCache[date];
 }
-let dayRows = [];
-async function renderDay() {
+let detailRows = [];
+let detailToken = 0;
+async function renderDetail() {
+  const token = ++detailToken;
   const hourlyBox = $("#c-hourly"), hdBox = $("#c-hourdelay");
-  if (!state.date) {
-    dayRows = [];
-    [hourlyBox, hdBox].forEach(b => { b.replaceChildren(el("div", { class: "empty" }, "날짜를 하나 고르면 시간대별로 볼 수 있어요")); });
-    $("#d-flights").textContent = "날짜를 하나 고르면 그날의 항공편이 나와요.";
+  const ds = rangeDates().filter(d => DMAP[d].status !== "missing");
+  if (ds.length > MAX_DETAIL_DAYS) {
+    detailRows = [];
+    const msg = `시간대별 차트와 항공편 목록은 ${MAX_DETAIL_DAYS}일 이하 기간에서 볼 수 있어요 (지금 ${ds.length}일). 카드·일별 차트·표는 전체 기간이 반영돼 있어요.`;
+    [hourlyBox, hdBox].forEach(b => b.replaceChildren(el("div", { class: "empty" }, msg)));
+    $("#d-flights").textContent = msg;
     $("#t-flights").replaceChildren(); $("#flight-count").textContent = ""; $("#more").hidden = true;
     return;
   }
-  const all = await getDay(state.date);
-  dayRows = all.filter(r => r.is_master && r.direction === state.dir
+  const all = (await Promise.all(ds.map(getDay))).flat();
+  if (token !== detailToken) return;  // 그사이 필터가 바뀌었으면 버린다
+  detailRows = all.filter(r => r.direction === state.dir
     && (!state.airport || r.airport === state.airport) && (!state.line || r.line === state.line)
     && (!state.service || r.service === state.service));
   const hours = Array.from({ length: 24 }, (_, h) => ({ h, n: 0, c: 0, known: 0, dsum: 0, late: 0 }));
-  dayRows.forEach(r => {
-    const h = +r.hour; if (isNaN(h) || r.hour === "") return;
-    const b = hours[h]; b.n++;
+  detailRows.forEach(r => {
+    if (r.hour === "" || r.hour == null) return;
+    const b = hours[+r.hour]; b.n++;
     if (r.cancelled) b.c++; else if (r.delay != null) { b.known++; b.dsum += Math.max(r.delay, 0); b.late += r.delay >= S.delay_threshold; }
   });
   barChart(hourlyBox, hours.map(b => ({ label: String(b.h).padStart(2, "0"), full: b.h + "시대", v: b.n,
@@ -367,18 +436,19 @@ async function renderDay() {
   renderFlights();
 }
 
-function statusBadge(r) {
-  if (r.cancelled) return ["결항", "b-bad"];
-  if (r.delay == null) return [r.status || "확인 전", "b-mute"];
-  if (r.delay >= 60) return [`${r.delay}분 지연`, "b-bad"];
-  if (r.delay >= S.delay_threshold) return [`${r.delay}분 지연`, "b-warn"];
+function badge(cancelled, delay, status) {
+  if (cancelled) return ["결항", "b-bad"];
+  if (delay == null) return [status || "확인 전", "b-mute"];
+  if (delay >= 60) return [`${delay}분 지연`, "b-bad"];
+  if (delay >= S.delay_threshold) return [`${delay}분 지연`, "b-warn"];
   return ["정시", "b-good"];
 }
+const hm = (t, base) => !t ? "–" : t.slice(11) + (base && t.slice(0, 10) !== base.slice(0, 10) ? (t < base ? " -1" : " +1") : "");
 
 function renderFlights() {
-  if (!state.date) return;
+  if (rangeDates().filter(d => DMAP[d].status !== "missing").length > MAX_DETAIL_DAYS) return;
   const q = state.q;
-  let rows = dayRows.filter(r => {
+  let rows = detailRows.filter(r => {
     if (state.status === "cancelled" && !r.cancelled) return false;
     if (state.status === "delayed" && !(r.delay != null && r.delay >= S.delay_threshold)) return false;
     if (!q) return true;
@@ -388,25 +458,36 @@ function renderFlights() {
   rows = rows.slice().sort(state.sort === "delay"
     ? (a, b) => (b.cancelled - a.cancelled) || ((b.delay ?? -1e9) - (a.delay ?? -1e9))
     : (a, b) => a.sched_time.localeCompare(b.sched_time));
-  $("#d-flights").textContent = `${state.date} · ${state.airport ? apName(state.airport) : "전체 공항"} ${state.dir === "dep" ? "출발" : "도착"}편`;
+  const dep = state.dir === "dep";
+  $("#d-flights").textContent = `${scopeText()}편 · 국내선은 ${dep ? "도착 공항의 도착" : "출발 공항의 출발"} 기록도 함께 보여요`;
   $("#flight-count").textContent = `${fmt(rows.length)}편`;
   const tb = $("#t-flights"); tb.replaceChildren();
   const h = el("tr");
-  ["예정", "실제", "편명", "항공사", "출발", "도착", "상태", "기종", "등록기호"].forEach((x, i) => h.append(el("th", { class: "l" }, x)));
-  { const th = el("thead"); th.append(h); tb.append(th); }
+  const cols = ["날짜", dep ? "출발 예정" : "도착 예정", dep ? "출발 실제" : "도착 실제", "상태", "편명", "항공사", "출발", "도착",
+    dep ? "도착 실제" : "출발 실제", dep ? "도착 지연" : "출발 지연", "기종", "등록기호"];
+  cols.forEach(x => h.append(el("th", { class: "l" }, x)));
+  const th = el("thead"); th.append(h); tb.append(th);
   const body = el("tbody"); tb.append(body);
   rows.slice(0, state.limit).forEach(r => {
     const tr = el("tr");
-    const [txt, cls] = statusBadge(r);
+    const [txt, cls] = badge(r.cancelled, r.delay, r.status);
     const st = el("td", { class: "l" }); st.append(el("span", { class: "badge " + cls }, txt));
+    const pd = el("td", { class: "l" });
+    if (r.p_sched) {
+      const [pt, pc] = badge(r.p_cancelled, r.p_delay, "");
+      pd.append(el("span", { class: "badge " + pc }, r.p_cancelled ? "결항" : (r.p_delay == null ? "–" : (r.p_delay > 0 ? "+" : "") + r.p_delay + "분")));
+    } else pd.textContent = r.line === "I" ? "해외" : "–";
     tr.append(
-      el("td", { class: "l" }, r.sched_time.slice(11)),
-      el("td", { class: "l" }, r.cancelled ? "–" : (r.actual_time ? r.actual_time.slice(11) + (r.actual_time.slice(0, 10) !== r.sched_time.slice(0, 10) ? " +1" : "") : "–")),
+      el("td", { class: "l sub" }, r.date.slice(5) + " " + wd(r.date)),
+      el("td", { class: "l" }, hm(r.sched_time, r.date + " 00:00")),
+      el("td", { class: "l" }, r.cancelled ? "–" : hm(r.actual_time, r.sched_time)),
+      st,
       el("td", { class: "l" }, r.flight_id),
       el("td", { class: "l" }, r.airline),
       el("td", { class: "l" }, (S.airports[r.origin] || "") + " " + r.origin),
       el("td", { class: "l" }, (S.airports[r.dest] || "") + " " + r.dest),
-      st,
+      el("td", { class: "l" }, r.p_sched ? (r.p_cancelled ? "–" : hm(r.p_actual, r.sched_time)) : (r.line === "I" ? "해외" : "–")),
+      pd,
       el("td", { class: "l" }, r.aircraft_type || "–"),
       el("td", { class: "l" }, r.tailnum || "–"));
     body.append(tr);
@@ -423,7 +504,7 @@ function niceMax(v) {
 function barChart(box, data, { color, unit = "", every } = {}) {
   box.replaceChildren();
   if (!data.length || data.every(d => d.v == null || d.v === 0)) { box.append(el("div", { class: "empty" }, "표시할 데이터가 없어요")); return; }
-  const W = 560, H = 220, m = { t: 12, r: 8, b: 26, l: 42 };
+  const W = 560, H = 220, m = { t: 14, r: 8, b: 26, l: 42 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const max = niceMax(Math.max(...data.map(d => d.v || 0)));
   const ns = "http://www.w3.org/2000/svg";
@@ -439,22 +520,26 @@ function barChart(box, data, { color, unit = "", every } = {}) {
   }
   const step = iw / data.length, bw = Math.max(2, Math.min(36, step - 2));
   const skip = every || Math.ceil(data.length / 12);
+  const anySel = data.some(z => z.sel);
   const tip = $("#tip");
   data.forEach((d, i) => {
     const x = m.l + step * i + (step - bw) / 2;
     if (d.v != null && d.v > 0) {
       const h = ih * d.v / max, y = m.t + ih - h, r = Math.min(4, bw / 2, h);
       const path = `M${x},${m.t + ih} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${m.t + ih} Z`;
-      svg.append(mk("path", { d: path, fill: color, opacity: d.sel === false && data.some(z => z.sel) ? 0.45 : 1 }));
+      svg.append(mk("path", { d: path, fill: color, opacity: anySel && !d.sel ? 0.35 : 1 }));
+      if (d.flag) { const t = mk("text", { x: x + bw / 2, y: y - 3, "text-anchor": "middle", style: "fill: var(--status-warn); font-weight: 700" }); t.textContent = "!"; svg.append(t); }
+    } else if (d.v == null && d.full && d.full.length > 6) {
+      const t = mk("text", { x: x + bw / 2, y: m.t + ih - 4, "text-anchor": "middle" }); t.textContent = "없음"; svg.append(t);
     }
     if (i % skip === 0 || data.length <= 12) {
       const t = mk("text", { x: m.l + step * i + step / 2, y: H - 8, "text-anchor": "middle" }); t.textContent = d.label; svg.append(t);
     }
     const hit = mk("rect", { x: m.l + step * i, y: m.t, width: step, height: ih, fill: "transparent", tabindex: 0 });
-    const show = (ev) => {
+    const show = () => {
       tip.replaceChildren();
       tip.append(el("div", { class: "k" }, d.full));
-      d.tip.forEach(([v, k], j) => { const row = el("div"); row.append(el(j ? "span" : "b", {}, v), el("span", { class: "k" }, " " + k)); tip.append(row); });
+      d.tip.forEach(([v, k], j) => { const row = el("div"); row.append(el(j ? "span" : "b", {}, v), el("span", { class: "k" }, k ? " " + k : "")); tip.append(row); });
       tip.style.display = "block";
       const bb = box.getBoundingClientRect(), sx = bb.width / W;
       let left = bb.left + window.scrollX + (m.l + step * i + step / 2) * sx + 10;
