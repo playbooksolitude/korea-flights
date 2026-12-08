@@ -14,6 +14,7 @@ BNE,Brisbane International Airport,,-27.384199142456055,153.11700439453125,13,Br
 BOS,Boston Logan International Airport,,42.36197,-71.0079,20,Boston,US,KBOS
 BRU,Brussels Airport,,50.901402,4.48444,175,Zaventem,BE,EBBR
 BUD,Budapest Liszt Ferenc International Airport,,47.43018,19.262393,495,Budapest,HU,LHBP
+BWN,Brunei International Airport,,4.9442,114.928001,73,Bandar Seri Begawan,BN,WBSB
 CAN,Guangzhou Baiyun International Airport,,23.392401,113.299004,50,Guangzhou (Huadu),CN,ZGGG
 CDG,Charles de Gaulle International Airport,,49.00896,2.554117,392,"Paris (Roissy-en-France, Val-d'Oise)",FR,LFPG
 CEB,Mactan Cebu International Airport,,10.309261,123.97974,31,Cebu City/Lapu-Lapu City,PH,RPVM
@@ -24,6 +25,7 @@ CIT,Shymkent International Airport,,42.365021,69.47564,1385,Shymkent,KZ,UAII
 CJJ,Cheongju International Airport,청주,36.71556,127.500289,191,Cheongju,KR,RKTU
 CJU,Jeju International Airport,제주,33.512058,126.492548,118,Jeju City,KR,RKPC
 CKG,Chongqing Jiangbei International Airport,,29.712254,106.651895,1365,Chongqing,CN,ZUCK
+CMB,Bandaranaike International Colombo Airport,,7.180759906768799,79.88410186767578,30,Colombo,LK,VCBI
 CNX,Chiang Mai International Airport,,18.766799926799997,98.962600708,1036,Chiang Mai,TH,VTCC
 CPH,Copenhagen Kastrup Airport,,55.617900848389,12.656000137329,17,Copenhagen,DK,EKCH
 CRK,Clark International Airport / Clark Air Base,,15.186,120.559998,484,Mabalacat,PH,RPLC
@@ -55,6 +57,7 @@ GYD,Heydar Aliyev International Airport,,40.47278,50.050931,10,Baku,AZ,UBBB
 HAK,Haikou Meilan International Airport,,19.9349,110.459,75,Haikou (Meilan),CN,ZJHK
 HAN,Noi Bai International Airport,,21.221201,105.806999,39,Hanoi (Soc Son),VN,VVNB
 HEL,Helsinki Vantaa Airport,,60.318363,24.963341,179,Helsinki (Vantaa),FI,EFHK
+HFE,Hefei Xinqiao International Airport,,31.98779,116.9769,207,Hefei,CN,ZSOF
 HGH,Hangzhou Xiaoshan International Airport,,30.23609,120.428865,23,Hangzhou,CN,ZSHC
 HIJ,Hiroshima Airport,,34.4361,132.919006,1088,Hiroshima,JP,RJOA
 HIN,Sacheon Airport / Sacheon Air Base,사천,35.088591,128.071747,25,Sacheon,KR,RKPS
@@ -111,6 +114,7 @@ MXP,Milan Malpensa International Airport,,45.6306,8.72811,768,Ferno (VA),IT,LIMC
 MYJ,Matsuyama Airport,,33.826893,132.700114,25,Matsuyama,JP,RJOM
 NGB,Ningbo Lishe International Airport,,29.82670021057129,121.46199798583984,13,Ningbo,CN,ZSNB
 NGO,Chubu Centrair International Airport,,34.858398,136.804993,15,Tokoname,JP,RJGG
+NGS,Nagasaki Airport,,32.916901,129.914001,15,Nagasaki,JP,RJFU
 NKG,Nanjing Lukou International Airport,,31.735032,118.865949,49,Nanjing,CN,ZSNJ
 NLU,Felipe Ángeles International Airport,,19.743824,-99.01507,7369,Mexico City,MX,MMSM
 NQZ,Nursultan Nazarbayev International Airport,,51.027035,71.467094,1165,Astana,KZ,UACC
@@ -118,6 +122,7 @@ NRT,Narita International Airport,,35.76858,140.388714,141,Narita,JP,RJAA
 OAK,Oakland San Francisco Bay Airport,,37.720085,-122.221184,9,Oakland,US,KOAK
 OIT,Oita Airport,,33.479400634799994,131.736999512,19,Oita,JP,RJFO
 OKA,Naha International Airport,,26.192437,127.639804,12,Naha,JP,ROAH
+OKJ,Okayama Momotaro Airport,,34.756901,133.854996,806,Okayama,JP,RJOB
 ORD,Chicago O'Hare International Airport,,41.9786,-87.9048,680,Chicago,US,KORD
 PEK,Beijing Capital International Airport,,40.077349,116.596702,116,Beijing,CN,ZBAA
 PEN,Penang International Airport,,5.296303,100.276185,11,Penang,MY,WMKP
@@ -151,12 +156,14 @@ TAK,Takamatsu Airport,,34.214963,134.015454,607,Takamatsu,JP,RJOT
 TAO,Qingdao Jiaodong International Airport,,36.361953,120.088171,30,Qingdao (Jiaozhou),CN,ZSQD
 TAS,Tashkent International Airport,,41.2579,69.281197,1417,Tashkent,UZ,UZTT
 TFU,Chengdu Tianfu International Airport,,30.31252,104.441284,1440,Chengdu (Jianyang),CN,ZUTF
+TKS,Tokushima Awaodori Airport / JMSDF Tokushima Air Base,,34.132559,134.607816,26,Tokushima,JP,RJOS
 TNA,Jinan Yaoqiang International Airport,,36.857201,117.216003,76,Jinan (Licheng),CN,ZSJN
 TPE,Taiwan Taoyuan International Airport,,25.0777,121.233002,106,Taoyuan,TW,RCTP
 TSA,Taipei Songshan International Airport,,25.067244,121.552822,18,Taipei (Songshan),TW,RCSS
 TSN,Tianjin Binhai International Airport,,39.124401092499994,117.346000671,10,Tianjin,CN,ZBTJ
 UBN,Ulaanbaatar Chinggis Khaan International Airport,,47.646916,106.819833,4482,Ulaanbaatar (Sergelen),MN,ZMCK
 UKB,Kobe Airport,,34.632801,135.223999,22,Kobe,JP,RJBE
+URC,Ürümqi Tianshan International Airport,,43.913584,87.479372,2125,Ürümqi,CN,ZWWW
 USN,Ulsan Airport,울산,35.59349823,129.352005005,45,Ulsan,KR,RKPU
 VCP,Viracopos International Airport,,-23.007404,-47.134502,2170,Campinas,BR,SBKP
 VIE,Vienna International Airport,,48.110298,16.5697,600,Vienna,AT,LOWW
@@ -166,6 +173,7 @@ WEH,Weihai Dashuibo Airport,,37.187099,122.228996,145,Weihai,CN,ZSWH
 WJU,Wonju Airport / Hoengseong Air Base (K-38/K-46),원주,37.437113,127.960051,329,Wonju,KR,RKNW
 WNZ,Wenzhou Longwan International Airport,,27.910572,120.853465,13,Wenzhou (Longwan),CN,ZSWZ
 WUH,Wuhan Tianhe International Airport,,30.774798,114.213723,113,Wuhan (Huangpi),CN,ZHHH
+WUS,Nanping Wuyishan Airport,,27.7019,118.000999,614,Wuyishan,CN,ZSWY
 WUX,Sunan Shuofang International Airport,,31.496952,120.43038,24,Wuxi,CN,ZSWX
 XIY,Xi'an Xianyang International Airport,,34.442207,108.762385,1572,Xi'an,CN,ZLXY
 XMN,Xiamen Gaoqi International Airport,,24.543889,118.127454,59,Xiamen,CN,ZSAM
@@ -173,6 +181,7 @@ YGJ,Yonago Kitaro Airport / JASDF Miho Air Base,,35.492199,133.235992,20,Yonago,
 YNJ,Yanji Chaoyangchuan Airport,,42.8828010559,129.451004028,624,Yanji,CN,ZYYJ
 YNT,Yantai Penglai International Airport,,37.659724,120.978124,154,Yantai,CN,ZSYT
 YNY,Yangyang International Airport,양양,38.060481,128.669822,241,Gonghang-ro,KR,RKNY
+YNZ,Yancheng Nanyang International Airport,,33.428317,120.20545,10,Yancheng (Tinghu),CN,ZSYN
 YTY,Yangzhou Taizhou Airport,,32.5634,119.7198,7,Yangzhou,CN,ZSYA
 YVR,Vancouver International Airport,,49.193901,-123.183998,14,Vancouver,CA,CYVR
 YYZ,Toronto Pearson International Airport,,43.675935,-79.629421,569,Toronto,CA,CYYZ
