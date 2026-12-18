@@ -11,6 +11,7 @@ R 패키지용 .rda 는 data-raw/build_rda.R 이 이 CSV 들을 읽어 만든다
   python scripts/build_dataset.py          # 월간 데이터셋 (dataset/), OurAirports 를 새로 받음
   python scripts/build_dataset.py --site   # 대시보드 다운로드용 (site/data/downloads/), 매일 실행
       flights_YYYY-MM.csv  월별 항공편 (UTF-8 BOM, 엑셀에서 한글이 안 깨짐). 지난달 파일은 안 바뀌어서 git 이 안 불어난다
+      flights_ko_YYYY-MM.csv  같은 내용의 '읽기용' 한글판 (한글 컬럼명, 공항·항공사 한글 이름, 시각 HH:MM). 조인 없이 바로 보는 입문용
       airlines/airports/planes.csv, manifest.json (기간·행 수·갱신 시각)
 """
 from __future__ import annotations
@@ -25,7 +26,7 @@ import sys
 import urllib.request
 from collections import Counter, defaultdict
 
-from common import AIRPORTS, ARCHIVE, DATASET, FLIGHTS, SITE_DATA
+from common import AIRPORTS, ARCHIVE, DATASET, FLIGHTS, RAW, SITE_DATA
 from linking import Linker, geo_line, korean_airports
 
 OURAIRPORTS_URL = "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv"
@@ -75,6 +76,61 @@ FLIGHT_COLS = ["year", "month", "day", "dep_time", "sched_dep_time", "dep_delay"
                "arr_time", "sched_arr_time", "arr_delay", "carrier", "flight", "tailnum",
                "origin", "dest", "distance", "hour", "minute", "time_hour",
                "line", "scope", "cancelled", "status", "aircraft_type"]
+
+
+# 읽기용 한글판 컬럼 (분석용 flights 한 줄에서 만든다)
+KO_COLS = ["날짜", "구분", "항공사", "편명", "출발공항", "도착공항",
+           "예정출발", "실제출발", "출발지연(분)", "예정도착", "실제도착", "도착지연(분)",
+           "결항", "운항상태", "거리(km)", "기종", "등록기호",
+           "항공사코드", "출발공항코드", "도착공항코드"]
+SCOPE_KO = {"domestic": "국내선", "outbound": "국제선 출국", "inbound": "국제선 입국"}
+
+
+def korean_airport_names():
+    """원본 API 기록에서 공항 코드 → 한글 이름을 모은다. 한 코드에 이름이 여럿이면 가장 많이 쓴 것을 고른다."""
+    seen = defaultdict(Counter)
+    for path in RAW.glob("*/*/*.json.gz"):
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as f:
+                items = json.load(f)
+        except Exception:
+            continue
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            pairs = [(it.get("airportCode"), it.get("airport")),          # 인천: 상대 공항
+                     (it.get("depAirportCode"), it.get("depAirport")),    # 한국공항공사
+                     (it.get("arrAirportCode"), it.get("arrAirport"))]
+            for code, name in pairs:
+                if code and name and len(code) == 3:
+                    seen[code][name.strip()] += 1
+    names = {code: c.most_common(1)[0][0] for code, c in seen.items()}
+    names.update(AIRPORTS)   # 국내 15개 공항은 정해 둔 이름으로
+    return names
+
+
+def hm(t: str) -> str:
+    """'905' → '09:05'"""
+    return f"{int(t) // 100:02d}:{int(t) % 100:02d}" if t != "" else ""
+
+
+def to_korean(f, airport_ko, airline_ko):
+    return {
+        "날짜": f"{f['year']:04d}-{f['month']:02d}-{f['day']:02d}",
+        "구분": SCOPE_KO.get(f["scope"], f["scope"]),
+        "항공사": airline_ko.get(f["carrier"], f["carrier"]),
+        "편명": f"{f['carrier']}{f['flight']}",
+        "출발공항": airport_ko.get(f["origin"], f["origin"]),
+        "도착공항": airport_ko.get(f["dest"], f["dest"]),
+        "예정출발": hm(f["sched_dep_time"]), "실제출발": hm(f["dep_time"]), "출발지연(분)": f["dep_delay"],
+        "예정도착": hm(f["sched_arr_time"]), "실제도착": hm(f["arr_time"]), "도착지연(분)": f["arr_delay"],
+        "결항": "결항" if f["cancelled"] else "",
+        "운항상태": f["status"], "거리(km)": f["distance"],
+        "기종": f["aircraft_type"], "등록기호": f["tailnum"],
+        "항공사코드": f["carrier"], "출발공항코드": f["origin"], "도착공항코드": f["dest"],
+    }
 
 
 def to_dt(s: str) -> dt.datetime | None:
@@ -129,13 +185,13 @@ def haversine_km(a, b):
     return 2 * 6371.0088 * math.asin(math.sqrt(h))
 
 
-def write_monthly(out, flights):
-    """flights 를 월별 CSV 로 나눠 쓰고 manifest.json 을 만든다. 행 순서는 time_hour 순이라 지난달 파일은 그대로다."""
+def write_monthly(out, flights, airport_ko, airline_ko):
+    """flights 를 월별 CSV(분석용·읽기용 한글판)로 나눠 쓰고 manifest.json 을 만든다. 행 순서는 time_hour 순이라 지난달 파일은 그대로다."""
     by_month = defaultdict(list)
     for f in flights:
         by_month[f"{f['year']:04d}-{f['month']:02d}"].append(f)
     for old in out.glob("flights_*.csv"):          # 지난 실행에서 남은 월 파일 정리
-        if old.stem[len("flights_"):] not in by_month:
+        if old.stem.split("_")[-1] not in by_month:
             old.unlink()
     files = []
     for ym in sorted(by_month):
@@ -145,8 +201,14 @@ def write_monthly(out, flights):
             w = csv.DictWriter(f, fieldnames=FLIGHT_COLS, lineterminator="\n")
             w.writeheader()
             w.writerows(rows)
+        path_ko = out / f"flights_ko_{ym}.csv"
+        with open(path_ko, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=KO_COLS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(to_korean(r, airport_ko, airline_ko) for r in rows)
         days = sorted({f"{r['year']:04d}-{r['month']:02d}-{r['day']:02d}" for r in rows})
         files.append({"name": path.name, "month": ym, "rows": len(rows), "bytes": path.stat().st_size,
+                      "name_ko": path_ko.name, "bytes_ko": path_ko.stat().st_size,
                       "from": days[0], "to": days[-1]})
     kst = dt.timezone(dt.timedelta(hours=9))
     manifest = {
@@ -154,6 +216,7 @@ def write_monthly(out, flights):
         "rows": len(flights),
         "from": files[0]["from"], "to": files[-1]["to"],
         "columns": FLIGHT_COLS,
+        "columns_ko": KO_COLS,
         "files": files,
     }
     with open(out / "manifest.json", "w", encoding="utf-8") as f:
@@ -232,8 +295,11 @@ def build(site=False):
                 plane_seen[r["tailnum"]].append(r)
     flights.sort(key=lambda f: (f["time_hour"], f["origin"], f["carrier"], f["flight"]))
 
+    airport_ko = korean_airport_names()
+    airline_ko = {c: n.most_common(1)[0][0] for c, n in carriers.items()}
+
     if site:
-        write_monthly(out, flights)
+        write_monthly(out, flights, airport_ko, airline_ko)
     else:
         with gzip.open(out / "flights.csv.gz", "wt", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=FLIGHT_COLS)
@@ -251,7 +317,7 @@ def build(site=False):
         w.writerow(["faa", "name", "name_ko", "lat", "lon", "alt", "city", "country", "icao"])
         for code in sorted(c for c in used_airports if c):
             a = airports_db.get(code)
-            w.writerow([code, a["name"] if a else "", AIRPORTS.get(code, ""),
+            w.writerow([code, a["name"] if a else "", airport_ko.get(code, ""),
                         a["latitude_deg"] if a else "", a["longitude_deg"] if a else "",
                         a["elevation_ft"] if a else "", a["municipality"] if a else "",
                         a["iso_country"] if a else "", (a.get("icao_code") or a.get("gps_code")) if a else ""])

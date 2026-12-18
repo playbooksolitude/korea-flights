@@ -95,6 +95,9 @@ td.sub { color: var(--text-secondary); }
 .more { display: block; margin: 10px auto 0; font: inherit; border: 1px solid var(--border); background: var(--bg-card); border-radius: 8px; padding: 6px 16px; cursor: pointer; }
 footer { color: var(--text-secondary); font-size: 12px; padding: 8px 0 32px; }
 footer a { color: var(--text-secondary); }
+.dl-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.dl-kind .seg button { min-width: 120px; }
+.dl-kind .dl-note { margin: 0; }
 .dl-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .dl-tile { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
 .dl-tile h3, h3.dl-h { font-size: 14px; margin: 0; }
@@ -208,6 +211,13 @@ pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overf
   <section class="card" id="dl" hidden>
     <h2>데이터셋 다운로드</h2>
     <p class="desc" id="dl-desc"></p>
+    <div class="dl-kind">
+      <div class="seg" role="group" aria-label="파일 종류">
+        <button type="button" data-kind="en" aria-pressed="true">분석용 (영문 코드)</button>
+        <button type="button" data-kind="ko" aria-pressed="false">읽기용 (한글)</button>
+      </div>
+      <p class="dl-note" id="dl-kind-note"></p>
+    </div>
     <div class="dl-tiles">
       <div class="dl-tile">
         <h3>하루치만 받기</h3>
@@ -233,7 +243,18 @@ pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overf
     </div>
     <details class="dl-cols">
       <summary>컬럼 설명 · 사용법</summary>
-      <dl>
+      <dl id="dl-cols-ko" hidden>
+        <dt>날짜</dt><dd>운항일 (출국·국내는 출발 예정일, 입국은 도착 예정일)</dd>
+        <dt>구분</dt><dd>국내선 · 국제선 출국 · 국제선 입국</dd>
+        <dt>항공사, 편명</dt><dd>항공사 한글 이름, 편명 (예: KE1234)</dd>
+        <dt>출발공항, 도착공항</dt><dd>공항 한글 이름 (해외 공항은 공항 안내 화면에 쓰는 도시 이름)</dd>
+        <dt>예정출발, 실제출발, 출발지연(분)</dt><dd>한국 시간 HH:MM, 일찍 떠나면 지연이 음수, 결항이면 빈칸</dd>
+        <dt>예정도착, 실제도착, 도착지연(분)</dt><dd>도착 쪽 같은 값. 국제선은 한국 쪽 기록만 있어요</dd>
+        <dt>결항, 운항상태</dt><dd>결항이면 '결항', 공항 안내 화면의 상태 원문</dd>
+        <dt>거리(km), 기종, 등록기호</dt><dd>두 공항 사이 거리, 기종 코드와 등록기호 (기종·등록기호는 인천 기록에만 있어요)</dd>
+        <dt>항공사코드, 출발공항코드, 도착공항코드</dt><dd>분석용 파일과 이어 볼 때 쓰는 코드</dd>
+      </dl>
+      <dl id="dl-cols-en">
         <dt>year, month, day</dt><dd>운항일 (출국·국내는 출발 예정일, 입국은 도착 예정일)</dd>
         <dt>sched_dep_time, dep_time</dt><dd>출발 예정·실제 시각 (hhmm, 한국 시간)</dd>
         <dt>dep_delay</dt><dd>출발 지연 (분). 일찍 떠나면 음수, 결항이면 빈칸</dd>
@@ -245,7 +266,7 @@ pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overf
         <dt>cancelled, status</dt><dd>결항이면 1, 운항상태 원문</dd>
         <dt>aircraft_type</dt><dd>기종 IATA 코드 (인천 기록에만 있어요)</dd>
       </dl>
-      <p class="dl-note">코드쉐어 판매편은 빼고 실제 운항편만 담았어요. 값이 없으면 빈칸(NA)이에요. 파일은 UTF-8(BOM)이라 엑셀에서 바로 열려요. 엑셀은 한 시트에 약 104만 줄까지만 열려서, 한 달씩 나눠 둔 거예요. 공항·항공사 이름과 좌표는 airports.csv, airlines.csv와 코드로 이어 붙여요.</p>
+      <p class="dl-note">코드쉐어 판매편은 빼고 실제 운항편만 담았어요. 값이 없으면 빈칸(NA)이에요. 파일은 UTF-8(BOM)이라 엑셀에서 바로 열려요. 엑셀은 한 시트에 약 104만 줄까지만 열려서, 한 달씩 나눠 둔 거예요. 분석용 파일은 공항·항공사 이름과 좌표를 airports.csv, airlines.csv와 코드로 이어 붙여요. 읽기용 한글판은 이름이 이미 들어 있어서, 분석 공부를 할 땐 분석용으로 조인을 연습해 보길 권해요.</p>
       <pre class="dl-code">library(readr)
 flights &lt;- read_csv("https://korea-flights.vercel.app/data/downloads/flights_2026-12.csv")</pre>
     </details>
@@ -634,36 +655,60 @@ load();
   $("#dl").hidden = false;
   $("#dl-desc").textContent = `${M.from} ~ ${M.to} · ${M.rows.toLocaleString("ko-KR")}편 · 한 달에 파일 하나 · 갱신 ${M.updated}`;
 
-  const t = $("#t-dl");
-  const head = el("tr"); ["월", "기간", "항공편", "크기", ""].forEach((h, i) => head.append(el("th", i < 2 ? { class: "l" } : {}, h)));
-  const thead = el("thead"); thead.append(head);
-  const tb = el("tbody");
-  M.files.slice().reverse().forEach(f => {
-    const tr = el("tr");
-    tr.append(el("td", { class: "l" }, f.month), el("td", { class: "l sub" }, `${f.from.slice(5)} ~ ${f.to.slice(5)}`),
-              el("td", {}, f.rows.toLocaleString("ko-KR")), el("td", {}, mb(f.bytes)));
-    const td = el("td"); const a = el("a", { class: "dl-btn ghost", href: `data/downloads/${f.name}`, download: f.name }, "CSV 받기");
-    td.append(a); tr.append(td); tb.append(tr);
-  });
-  t.append(thead, tb);
+  // 파일 종류: en = 분석용(영문 코드, nycflights13 형식), ko = 읽기용(한글 이름, 조인 없이 바로 보기)
+  const hasKo = M.files.every(f => f.name_ko);
+  let kind = "en";
+  const fname = (f) => kind === "ko" ? f.name_ko : f.name;
+  const fbytes = (f) => kind === "ko" ? f.bytes_ko : f.bytes;
+  const outName = (s) => kind === "ko" ? `korea-flights_한글_${s}.csv` : `korea-flights_${s}.csv`;
+  const KIND_NOTE = {
+    en: "공항·항공사가 코드(ICN, KE)로 들어 있어요. R·파이썬 분석과 조인 연습에 맞춰요.",
+    ko: "공항·항공사가 한글 이름으로 들어 있어요. 엑셀에서 바로 훑어보기 좋아요. 코드 칸도 맨 뒤에 함께 있어요.",
+  };
+  const kindSeg = $(".dl-kind");
+  if (!hasKo) kindSeg.hidden = true;
 
-  const total = M.files.reduce((s, f) => s + f.bytes, 0);
+  const t = $("#t-dl");
   const btn = $("#dl-all");
-  $("#dl-all-sub").textContent = `${M.from} ~ ${M.to} · ${M.rows.toLocaleString("ko-KR")}편 · 약 ${mb(total)}`;
-  $("#dl-all-note").textContent = M.files.length > 1 ? `${M.files.length}개월 파일을 이어 붙여 한 파일로 받아요` : "월별 파일과 같은 내용이에요";
+  function render() {
+    t.replaceChildren();
+    const head = el("tr"); ["월", "기간", "항공편", "크기", ""].forEach((h, i) => head.append(el("th", i < 2 ? { class: "l" } : {}, h)));
+    const thead = el("thead"); thead.append(head);
+    const tb = el("tbody");
+    M.files.slice().reverse().forEach(f => {
+      const tr = el("tr");
+      tr.append(el("td", { class: "l" }, f.month), el("td", { class: "l sub" }, `${f.from.slice(5)} ~ ${f.to.slice(5)}`),
+                el("td", {}, f.rows.toLocaleString("ko-KR")), el("td", {}, mb(fbytes(f))));
+      const td = el("td"); const a = el("a", { class: "dl-btn ghost", href: `data/downloads/${fname(f)}`, download: fname(f) }, "CSV 받기");
+      td.append(a); tr.append(td); tb.append(tr);
+    });
+    t.append(thead, tb);
+    const total = M.files.reduce((s, f) => s + fbytes(f), 0);
+    $("#dl-all-sub").textContent = `${M.from} ~ ${M.to} · ${M.rows.toLocaleString("ko-KR")}편 · 약 ${mb(total)}`;
+    $("#dl-all-note").textContent = M.files.length > 1 ? `${M.files.length}개월 파일을 이어 붙여 한 파일로 받아요` : "월별 파일과 같은 내용이에요";
+    $("#dl-kind-note").textContent = KIND_NOTE[kind];
+    $("#dl-cols-en").hidden = kind !== "en";
+    $("#dl-cols-ko").hidden = kind !== "ko";
+  }
+  kindSeg.querySelectorAll("button").forEach(b => b.onclick = () => {
+    kind = b.dataset.kind;
+    kindSeg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    render();
+  });
+  render();
   btn.onclick = async () => {
     btn.disabled = true; const label = btn.textContent;
     try {
       const parts = ["\uFEFF"];
       for (let i = 0; i < M.files.length; i++) {
         btn.textContent = `내려받는 중… ${i + 1}/${M.files.length}`;
-        let txt = await (await fetch(`data/downloads/${M.files[i].name}`)).text();
+        let txt = await (await fetch(`data/downloads/${fname(M.files[i])}`)).text();
         txt = txt.replace(/^\uFEFF/, "");
         if (i > 0) txt = txt.slice(txt.indexOf("\n") + 1);   // 둘째 달부터는 머리줄을 뺀다
         parts.push(txt);
       }
       const url = URL.createObjectURL(new Blob(parts, { type: "text/csv;charset=utf-8" }));
-      const a = el("a", { href: url, download: `korea-flights_${M.from}_${M.to}.csv` });
+      const a = el("a", { href: url, download: outName(`${M.from}_${M.to}`) });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     } catch (e) {
@@ -671,7 +716,7 @@ load();
     } finally { btn.disabled = false; btn.textContent = label; }
   };
 
-  // 하루치만 받기: 월별 파일에서 그날 줄만 걸러 낸다 (year,month,day 가 앞 세 칸)
+  // 하루치만 받기: 월별 파일에서 그날 줄만 걸러 낸다 (분석용은 year,month,day, 한글판은 날짜가 앞 칸)
   const sel = $("#dl-day"), dayBtn = $("#dl-day-btn"), dayNote = $("#dl-day-note");
   const days = []; for (let d = new Date(M.from + "T00:00:00Z"); d <= new Date(M.to + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
   days.slice().reverse().forEach(d => sel.append(el("option", { value: d }, `${d} (${wd(d)})${d === M.to ? " · 가장 최근" : ""}`)));
@@ -681,12 +726,12 @@ load();
     const file = M.files.find(f => f.month === date.slice(0, 7));
     dayBtn.disabled = true; const label = dayBtn.textContent; dayBtn.textContent = "만드는 중…";
     try {
-      const lines = (await (await fetch(`data/downloads/${file.name}`)).text()).replace(/^\uFEFF/, "").split("\n");
-      const prefix = `${y},${m},${dd},`;
+      const lines = (await (await fetch(`data/downloads/${fname(file)}`)).text()).replace(/^\uFEFF/, "").split("\n");
+      const prefix = kind === "ko" ? `${date},` : `${y},${m},${dd},`;
       const body = lines.slice(1).filter(l => l.startsWith(prefix));
       if (!body.length) { dayNote.textContent = `${date} 는 수집된 항공편이 없어요`; return; }
       const url = URL.createObjectURL(new Blob(["\uFEFF" + lines[0] + "\n" + body.join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
-      const a = el("a", { href: url, download: `korea-flights_${date}.csv` });
+      const a = el("a", { href: url, download: outName(date) });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       dayNote.textContent = `${date} · ${body.length.toLocaleString("ko-KR")}편`;
