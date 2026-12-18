@@ -95,23 +95,33 @@ td.sub { color: var(--text-secondary); }
 .more { display: block; margin: 10px auto 0; font: inherit; border: 1px solid var(--border); background: var(--bg-card); border-radius: 8px; padding: 6px 16px; cursor: pointer; }
 footer { color: var(--text-secondary); font-size: 12px; padding: 8px 0 32px; }
 footer a { color: var(--text-secondary); }
-.dl-top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; }
+.dl-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dl-tile { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.dl-tile h3, h3.dl-h { font-size: 14px; margin: 0; }
+h3.dl-h { margin-bottom: 4px; }
+.dl-tile .dl-sub { color: var(--text-secondary); font-size: 12px; margin: -4px 0 0; min-height: 18px; }
+.dl-tile select { width: 100%; }
+.dl-tile .dl-btn { width: 100%; margin-top: auto; }
+.dl-tile .dl-note { margin: 0; min-height: 18px; }
+#t-dl td:last-child, #t-dl th:last-child { width: 1%; }
 .dl-btn { font: inherit; font-weight: 600; border: 0; background: var(--skb-red); color: #fff; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
 .dl-btn:disabled { opacity: .6; cursor: progress; }
 .dl-btn.ghost { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; padding: 6px 12px; text-decoration: none; display: inline-block; font-size: 13px; }
 .dl-btn.ghost:hover { border-color: var(--skb-red); color: var(--skb-red); }
 .dl-others { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; align-items: center; font-size: 12px; color: var(--text-secondary); }
 .dl-note { font-size: 12px; color: var(--text-secondary); margin: 10px 0 0; }
-label.dl-day { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
 details.dl-cols { margin-top: 12px; font-size: 13px; }
 details.dl-cols summary { cursor: pointer; font-weight: 600; }
 details.dl-cols dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
 details.dl-cols dt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 details.dl-cols dd { margin: 0; color: var(--text-secondary); }
 pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 12px; margin: 8px 0 0; }
+@media (max-width: 560px) {
+  #t-dl th:nth-child(2), #t-dl td:nth-child(2) { display: none; }
+}
 @media (max-width: 860px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid2 { grid-template-columns: 1fr; }
+  .grid2, .dl-tiles { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -198,17 +208,22 @@ pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overf
   <section class="card" id="dl" hidden>
     <h2>데이터셋 다운로드</h2>
     <p class="desc" id="dl-desc"></p>
-    <div class="dl-top">
-      <button class="dl-btn" id="dl-all" type="button">전체 합쳐서 받기 (CSV)</button>
-      <span class="dl-note" id="dl-all-note"></span>
-    </div>
-    <div class="dl-top">
-      <label class="dl-day">하루치만 받기
+    <div class="dl-tiles">
+      <div class="dl-tile">
+        <h3>하루치만 받기</h3>
+        <p class="dl-sub">날짜를 고르면 그날 운항편만 내려받아요</p>
         <select id="dl-day" aria-label="받을 날짜"></select>
-      </label>
-      <button class="dl-btn" id="dl-day-btn" type="button">이 날짜 CSV 받기</button>
-      <span class="dl-note" id="dl-day-note"></span>
+        <button class="dl-btn" id="dl-day-btn" type="button">이 날짜 CSV 받기</button>
+        <p class="dl-note" id="dl-day-note"></p>
+      </div>
+      <div class="dl-tile">
+        <h3>전체 기간 받기</h3>
+        <p class="dl-sub" id="dl-all-sub"></p>
+        <button class="dl-btn" id="dl-all" type="button">전체 합쳐서 CSV 받기</button>
+        <p class="dl-note" id="dl-all-note"></p>
+      </div>
     </div>
+    <h3 class="dl-h">월별 파일</h3>
     <div class="scroll" style="max-height:none"><table id="t-dl"></table></div>
     <div class="dl-others">
       <span>함께 쓰는 표:</span>
@@ -634,7 +649,8 @@ load();
 
   const total = M.files.reduce((s, f) => s + f.bytes, 0);
   const btn = $("#dl-all");
-  $("#dl-all-note").textContent = M.files.length > 1 ? `${M.files.length}개월을 이어 붙여요 · 약 ${mb(total)}` : `약 ${mb(total)}`;
+  $("#dl-all-sub").textContent = `${M.from} ~ ${M.to} · ${M.rows.toLocaleString("ko-KR")}편 · 약 ${mb(total)}`;
+  $("#dl-all-note").textContent = M.files.length > 1 ? `${M.files.length}개월 파일을 이어 붙여 한 파일로 받아요` : "월별 파일과 같은 내용이에요";
   btn.onclick = async () => {
     btn.disabled = true; const label = btn.textContent;
     try {
