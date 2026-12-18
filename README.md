@@ -58,6 +58,7 @@ nycflights13과 다른 점:
 ## R 말고 쓰기
 
 - `dataset/flights.csv.gz`, `airlines.csv`, `airports.csv`, `planes.csv`: 매월 만드는 데이터셋 CSV
+- `site/data/downloads/flights_YYYY-MM.csv`: 대시보드 하단 "데이터셋 다운로드"에서 받는 월별 항공편 CSV (UTF-8 BOM, 매일 갱신). `build_dataset.py --site`가 만들어요
 - `archive/flights/YYYY/YYYY-MM-DD.csv`: 매일 쌓는 하루치 표 (출발·도착 기록 모두, 코드쉐어 포함)
 - `archive/raw/`: API 원본 응답. 정리 규칙을 바꿔도 다시 만들 수 있게 보관해요
 

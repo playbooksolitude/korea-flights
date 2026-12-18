@@ -50,6 +50,10 @@ jobs:
         if: ${{ !cancelled() && github.event.inputs.check != 'true' }}
         run: python scripts/build_site.py
 
+      - name: 다운로드용 월별 CSV 만들기
+        if: ${{ !cancelled() && github.event.inputs.check != 'true' }}
+        run: python scripts/build_dataset.py --site
+
       - name: 커밋
         if: ${{ !cancelled() && github.event.inputs.check != 'true' }}
         run: |

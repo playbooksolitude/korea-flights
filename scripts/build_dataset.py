@@ -7,6 +7,11 @@
   dataset/weather.csv      (예정) 공항 기상 관측
 
 R 패키지용 .rda 는 data-raw/build_rda.R 이 이 CSV 들을 읽어 만든다.
+
+  python scripts/build_dataset.py          # 월간 데이터셋 (dataset/), OurAirports 를 새로 받음
+  python scripts/build_dataset.py --site   # 대시보드 다운로드용 (site/data/downloads/), 매일 실행
+      flights_YYYY-MM.csv  월별 항공편 (UTF-8 BOM, 엑셀에서 한글이 안 깨짐). 지난달 파일은 안 바뀌어서 git 이 안 불어난다
+      airlines/airports/planes.csv, manifest.json (기간·행 수·갱신 시각)
 """
 from __future__ import annotations
 
@@ -14,12 +19,13 @@ import csv
 import datetime as dt
 import gzip
 import io
+import json
 import math
 import sys
 import urllib.request
 from collections import Counter, defaultdict
 
-from common import AIRPORTS, ARCHIVE, DATASET, FLIGHTS
+from common import AIRPORTS, ARCHIVE, DATASET, FLIGHTS, SITE_DATA
 from linking import Linker, geo_line, korean_airports
 
 OURAIRPORTS_URL = "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv"
@@ -87,17 +93,21 @@ def load_archive():
     return rows
 
 
-def load_ourairports(cache):
-    try:
-        with urllib.request.urlopen(OURAIRPORTS_URL, timeout=60) as r:
-            text = r.read().decode("utf-8")
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(cache, "wt", encoding="utf-8") as f:
-            f.write(text)
-    except Exception as e:  # 받지 못하면 지난번에 받아 둔 사본을 쓴다
-        print(f"OurAirports 를 받지 못해 보관본을 씀: {e}")
-        if not cache.exists():
-            return {}
+def load_ourairports(cache, refresh=True):
+    """refresh=False 면 보관본만 읽는다 (매일 도는 --site 모드가 3.8MB 파일을 다시 커밋하지 않게)."""
+    text = None
+    if refresh or not cache.exists():
+        try:
+            with urllib.request.urlopen(OURAIRPORTS_URL, timeout=60) as r:
+                text = r.read().decode("utf-8")
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(cache, "wt", encoding="utf-8") as f:
+                f.write(text)
+        except Exception as e:  # 받지 못하면 지난번에 받아 둔 사본을 쓴다
+            print(f"OurAirports 를 받지 못해 보관본을 씀: {e}")
+            if not cache.exists():
+                return {}
+    if text is None:
         with gzip.open(cache, "rt", encoding="utf-8") as f:
             text = f.read()
     out = {}
@@ -119,18 +129,51 @@ def haversine_km(a, b):
     return 2 * 6371.0088 * math.asin(math.sqrt(h))
 
 
-def build():
+def write_monthly(out, flights):
+    """flights 를 월별 CSV 로 나눠 쓰고 manifest.json 을 만든다. 행 순서는 time_hour 순이라 지난달 파일은 그대로다."""
+    by_month = defaultdict(list)
+    for f in flights:
+        by_month[f"{f['year']:04d}-{f['month']:02d}"].append(f)
+    for old in out.glob("flights_*.csv"):          # 지난 실행에서 남은 월 파일 정리
+        if old.stem[len("flights_"):] not in by_month:
+            old.unlink()
+    files = []
+    for ym in sorted(by_month):
+        rows = by_month[ym]
+        path = out / f"flights_{ym}.csv"
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:
+            w = csv.DictWriter(f, fieldnames=FLIGHT_COLS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        days = sorted({f"{r['year']:04d}-{r['month']:02d}-{r['day']:02d}" for r in rows})
+        files.append({"name": path.name, "month": ym, "rows": len(rows), "bytes": path.stat().st_size,
+                      "from": days[0], "to": days[-1]})
+    kst = dt.timezone(dt.timedelta(hours=9))
+    manifest = {
+        "updated": dt.datetime.now(kst).strftime("%Y-%m-%d %H:%M"),
+        "rows": len(flights),
+        "from": files[0]["from"], "to": files[-1]["to"],
+        "columns": FLIGHT_COLS,
+        "files": files,
+    }
+    with open(out / "manifest.json", "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=1)
+
+
+def build(site=False):
     archive = [r for r in load_archive() if r["is_master"] == "1"]
     if not archive:
         sys.exit("archive/flights 에 데이터가 없어요.")
-    DATASET.mkdir(exist_ok=True)
+    out = SITE_DATA / "downloads" if site else DATASET
+    enc = "utf-8-sig" if site else "utf-8"   # 사이트에서 받는 파일은 BOM 을 붙여 엑셀에서 바로 열리게
+    out.mkdir(parents=True, exist_ok=True)
 
     kr = korean_airports()
     for r in archive:
         r["line"] = geo_line(r["origin"], r["dest"], kr)
     linker = Linker(archive)
 
-    airports_db = load_ourairports(ARCHIVE / "ourairports.csv.gz")
+    airports_db = load_ourairports(ARCHIVE / "ourairports.csv.gz", refresh=not site)
     coords = {}
     for code, a in airports_db.items():
         try:
@@ -189,18 +232,21 @@ def build():
                 plane_seen[r["tailnum"]].append(r)
     flights.sort(key=lambda f: (f["time_hour"], f["origin"], f["carrier"], f["flight"]))
 
-    with gzip.open(DATASET / "flights.csv.gz", "wt", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FLIGHT_COLS)
-        w.writeheader()
-        w.writerows(flights)
+    if site:
+        write_monthly(out, flights)
+    else:
+        with gzip.open(out / "flights.csv.gz", "wt", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=FLIGHT_COLS)
+            w.writeheader()
+            w.writerows(flights)
 
-    with open(DATASET / "airlines.csv", "w", newline="", encoding="utf-8") as f:
+    with open(out / "airlines.csv", "w", newline="", encoding=enc) as f:
         w = csv.writer(f)
         w.writerow(["carrier", "name"])
         for c in sorted(carriers):
             w.writerow([c, carriers[c].most_common(1)[0][0]])
 
-    with open(DATASET / "airports.csv", "w", newline="", encoding="utf-8") as f:
+    with open(out / "airports.csv", "w", newline="", encoding=enc) as f:
         w = csv.writer(f)
         w.writerow(["faa", "name", "name_ko", "lat", "lon", "alt", "city", "country", "icao"])
         for code in sorted(c for c in used_airports if c):
@@ -210,7 +256,7 @@ def build():
                         a["elevation_ft"] if a else "", a["municipality"] if a else "",
                         a["iso_country"] if a else "", (a.get("icao_code") or a.get("gps_code")) if a else ""])
 
-    with open(DATASET / "planes.csv", "w", newline="", encoding="utf-8") as f:
+    with open(out / "planes.csv", "w", newline="", encoding=enc) as f:
         w = csv.writer(f)
         w.writerow(["tailnum", "type", "manufacturer", "model", "carrier", "first_seen", "last_seen", "n_flights"])
         for tail in sorted(plane_seen):
@@ -231,4 +277,4 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    build(site="--site" in sys.argv[1:])

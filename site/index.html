@@ -95,6 +95,19 @@ td.sub { color: var(--text-secondary); }
 .more { display: block; margin: 10px auto 0; font: inherit; border: 1px solid var(--border); background: var(--bg-card); border-radius: 8px; padding: 6px 16px; cursor: pointer; }
 footer { color: var(--text-secondary); font-size: 12px; padding: 8px 0 32px; }
 footer a { color: var(--text-secondary); }
+.dl-top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 10px; }
+.dl-btn { font: inherit; font-weight: 600; border: 0; background: var(--skb-red); color: #fff; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+.dl-btn:disabled { opacity: .6; cursor: progress; }
+.dl-btn.ghost { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; padding: 6px 12px; text-decoration: none; display: inline-block; font-size: 13px; }
+.dl-btn.ghost:hover { border-color: var(--skb-red); color: var(--skb-red); }
+.dl-others { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+.dl-note { font-size: 12px; color: var(--text-secondary); margin: 10px 0 0; }
+details.dl-cols { margin-top: 12px; font-size: 13px; }
+details.dl-cols summary { cursor: pointer; font-weight: 600; }
+details.dl-cols dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
+details.dl-cols dt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+details.dl-cols dd { margin: 0; color: var(--text-secondary); }
+pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 12px; margin: 8px 0 0; }
 @media (max-width: 860px) {
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid2 { grid-template-columns: 1fr; }
@@ -179,6 +192,40 @@ footer a { color: var(--text-secondary); }
     </div>
     <div class="scroll"><table id="t-flights"></table></div>
     <button class="more" id="more" hidden>더 보기</button>
+  </section>
+
+  <section class="card" id="dl" hidden>
+    <h2>데이터셋 다운로드</h2>
+    <p class="desc" id="dl-desc"></p>
+    <div class="dl-top">
+      <button class="dl-btn" id="dl-all" type="button">전체 합쳐서 받기 (CSV)</button>
+      <span class="dl-note" id="dl-all-note"></span>
+    </div>
+    <div class="scroll" style="max-height:none"><table id="t-dl"></table></div>
+    <div class="dl-others">
+      <span>함께 쓰는 표:</span>
+      <a class="dl-btn ghost" href="data/downloads/airlines.csv" download>airlines.csv (항공사)</a>
+      <a class="dl-btn ghost" href="data/downloads/airports.csv" download>airports.csv (공항)</a>
+      <a class="dl-btn ghost" href="data/downloads/planes.csv" download>planes.csv (항공기)</a>
+    </div>
+    <details class="dl-cols">
+      <summary>컬럼 설명 · 사용법</summary>
+      <dl>
+        <dt>year, month, day</dt><dd>운항일 (출국·국내는 출발 예정일, 입국은 도착 예정일)</dd>
+        <dt>sched_dep_time, dep_time</dt><dd>출발 예정·실제 시각 (hhmm, 한국 시간)</dd>
+        <dt>dep_delay</dt><dd>출발 지연 (분). 일찍 떠나면 음수, 결항이면 빈칸</dd>
+        <dt>sched_arr_time, arr_time, arr_delay</dt><dd>도착 예정·실제 시각과 지연 (분)</dd>
+        <dt>carrier, flight, tailnum</dt><dd>항공사 코드, 편명, 등록기호 (인천 기록에만 있어요)</dd>
+        <dt>origin, dest, distance</dt><dd>출발·도착 공항 코드, 두 공항 사이 거리 (km)</dd>
+        <dt>hour, minute, time_hour</dt><dd>예정 시각의 시·분, 시 단위 시각</dd>
+        <dt>line, scope</dt><dd>D 국내선 / I 국제선, domestic · outbound(출국) · inbound(입국)</dd>
+        <dt>cancelled, status</dt><dd>결항이면 1, 운항상태 원문</dd>
+        <dt>aircraft_type</dt><dd>기종 IATA 코드 (인천 기록에만 있어요)</dd>
+      </dl>
+      <p class="dl-note">코드쉐어 판매편은 빼고 실제 운항편만 담았어요. 값이 없으면 빈칸(NA)이에요. 파일은 UTF-8(BOM)이라 엑셀에서 바로 열려요. 엑셀은 한 시트에 약 104만 줄까지만 열려서, 한 달씩 나눠 둔 거예요. 공항·항공사 이름과 좌표는 airports.csv, airlines.csv와 코드로 이어 붙여요.</p>
+      <pre class="dl-code">library(readr)
+flights &lt;- read_csv("https://korea-flights.vercel.app/data/downloads/flights_2026-12.csv")</pre>
+    </details>
   </section>
 </main>
 
@@ -554,6 +601,52 @@ function barChart(box, data, { color, unit = "", every } = {}) {
 }
 
 load();
+
+// ---- 데이터셋 다운로드 ----
+(async function initDownloads() {
+  let M;
+  try { M = await (await fetch("data/downloads/manifest.json", { cache: "no-cache" })).json(); } catch (e) { return; }
+  if (!M || !M.files || !M.files.length) return;
+  const mb = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+  $("#dl").hidden = false;
+  $("#dl-desc").textContent = `${M.from} ~ ${M.to} · ${M.rows.toLocaleString("ko-KR")}편 · 한 달에 파일 하나 · 갱신 ${M.updated}`;
+
+  const t = $("#t-dl");
+  const head = el("tr"); ["월", "기간", "항공편", "크기", ""].forEach((h, i) => head.append(el("th", i < 2 ? { class: "l" } : {}, h)));
+  const thead = el("thead"); thead.append(head);
+  const tb = el("tbody");
+  M.files.slice().reverse().forEach(f => {
+    const tr = el("tr");
+    tr.append(el("td", { class: "l" }, f.month), el("td", { class: "l sub" }, `${f.from.slice(5)} ~ ${f.to.slice(5)}`),
+              el("td", {}, f.rows.toLocaleString("ko-KR")), el("td", {}, mb(f.bytes)));
+    const td = el("td"); const a = el("a", { class: "dl-btn ghost", href: `data/downloads/${f.name}`, download: f.name }, "CSV 받기");
+    td.append(a); tr.append(td); tb.append(tr);
+  });
+  t.append(thead, tb);
+
+  const total = M.files.reduce((s, f) => s + f.bytes, 0);
+  const btn = $("#dl-all");
+  $("#dl-all-note").textContent = M.files.length > 1 ? `${M.files.length}개월을 이어 붙여요 · 약 ${mb(total)}` : `약 ${mb(total)}`;
+  btn.onclick = async () => {
+    btn.disabled = true; const label = btn.textContent;
+    try {
+      const parts = ["\uFEFF"];
+      for (let i = 0; i < M.files.length; i++) {
+        btn.textContent = `내려받는 중… ${i + 1}/${M.files.length}`;
+        let txt = await (await fetch(`data/downloads/${M.files[i].name}`)).text();
+        txt = txt.replace(/^\uFEFF/, "");
+        if (i > 0) txt = txt.slice(txt.indexOf("\n") + 1);   // 둘째 달부터는 머리줄을 뺀다
+        parts.push(txt);
+      }
+      const url = URL.createObjectURL(new Blob(parts, { type: "text/csv;charset=utf-8" }));
+      const a = el("a", { href: url, download: `korea-flights_${M.from}_${M.to}.csv` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) {
+      $("#dl-all-note").textContent = "합쳐 받지 못했어요. 아래 월별 파일을 하나씩 받아 주세요.";
+    } finally { btn.disabled = false; btn.textContent = label; }
+  };
+})();
 </script>
 </body>
 </html>

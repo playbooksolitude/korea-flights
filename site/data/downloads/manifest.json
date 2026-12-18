@@ -1,0 +1,41 @@
+{
+ "updated": "2026-12-18 15:28",
+ "rows": 30271,
+ "from": "2026-12-04",
+ "to": "2026-12-17",
+ "columns": [
+  "year",
+  "month",
+  "day",
+  "dep_time",
+  "sched_dep_time",
+  "dep_delay",
+  "arr_time",
+  "sched_arr_time",
+  "arr_delay",
+  "carrier",
+  "flight",
+  "tailnum",
+  "origin",
+  "dest",
+  "distance",
+  "hour",
+  "minute",
+  "time_hour",
+  "line",
+  "scope",
+  "cancelled",
+  "status",
+  "aircraft_type"
+ ],
+ "files": [
+  {
+   "name": "flights_2026-12.csv",
+   "month": "2026-12",
+   "rows": 30271,
+   "bytes": 3034047,
+   "from": "2026-12-04",
+   "to": "2026-12-17"
+  }
+ ]
+}
