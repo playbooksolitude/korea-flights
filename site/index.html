@@ -102,6 +102,7 @@ footer a { color: var(--text-secondary); }
 .dl-btn.ghost:hover { border-color: var(--skb-red); color: var(--skb-red); }
 .dl-others { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; align-items: center; font-size: 12px; color: var(--text-secondary); }
 .dl-note { font-size: 12px; color: var(--text-secondary); margin: 10px 0 0; }
+label.dl-day { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
 details.dl-cols { margin-top: 12px; font-size: 13px; }
 details.dl-cols summary { cursor: pointer; font-weight: 600; }
 details.dl-cols dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
@@ -200,6 +201,13 @@ pre.dl-code { background: #F1F3F4; border-radius: 8px; padding: 10px 12px; overf
     <div class="dl-top">
       <button class="dl-btn" id="dl-all" type="button">전체 합쳐서 받기 (CSV)</button>
       <span class="dl-note" id="dl-all-note"></span>
+    </div>
+    <div class="dl-top">
+      <label class="dl-day">하루치만 받기
+        <select id="dl-day" aria-label="받을 날짜"></select>
+      </label>
+      <button class="dl-btn" id="dl-day-btn" type="button">이 날짜 CSV 받기</button>
+      <span class="dl-note" id="dl-day-note"></span>
     </div>
     <div class="scroll" style="max-height:none"><table id="t-dl"></table></div>
     <div class="dl-others">
@@ -645,6 +653,30 @@ load();
     } catch (e) {
       $("#dl-all-note").textContent = "합쳐 받지 못했어요. 아래 월별 파일을 하나씩 받아 주세요.";
     } finally { btn.disabled = false; btn.textContent = label; }
+  };
+
+  // 하루치만 받기: 월별 파일에서 그날 줄만 걸러 낸다 (year,month,day 가 앞 세 칸)
+  const sel = $("#dl-day"), dayBtn = $("#dl-day-btn"), dayNote = $("#dl-day-note");
+  const days = []; for (let d = new Date(M.from + "T00:00:00Z"); d <= new Date(M.to + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+  days.slice().reverse().forEach(d => sel.append(el("option", { value: d }, `${d} (${wd(d)})${d === M.to ? " · 가장 최근" : ""}`)));
+  dayNote.textContent = "수집이 하루 늦어서 오늘 것은 내일 아침부터 받을 수 있어요";
+  dayBtn.onclick = async () => {
+    const date = sel.value, [y, m, dd] = date.split("-").map(Number);
+    const file = M.files.find(f => f.month === date.slice(0, 7));
+    dayBtn.disabled = true; const label = dayBtn.textContent; dayBtn.textContent = "만드는 중…";
+    try {
+      const lines = (await (await fetch(`data/downloads/${file.name}`)).text()).replace(/^\uFEFF/, "").split("\n");
+      const prefix = `${y},${m},${dd},`;
+      const body = lines.slice(1).filter(l => l.startsWith(prefix));
+      if (!body.length) { dayNote.textContent = `${date} 는 수집된 항공편이 없어요`; return; }
+      const url = URL.createObjectURL(new Blob(["\uFEFF" + lines[0] + "\n" + body.join("\n") + "\n"], { type: "text/csv;charset=utf-8" }));
+      const a = el("a", { href: url, download: `korea-flights_${date}.csv` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      dayNote.textContent = `${date} · ${body.length.toLocaleString("ko-KR")}편`;
+    } catch (e) {
+      dayNote.textContent = "받지 못했어요. 월별 파일에서 받아 주세요.";
+    } finally { dayBtn.disabled = false; dayBtn.textContent = label; }
   };
 })();
 </script>
