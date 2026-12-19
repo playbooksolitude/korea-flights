@@ -106,6 +106,7 @@ LIS,Lisbon Humberto Delgado Airport,,38.7813,-9.13592,374,Lisbon,PT,LPPT
 LUX,Luxembourg-Findel International Airport,,49.626845,6.212134,1234,Luxembourg,LU,ELLX
 MAD,Adolfo Suárez Madrid–Barajas Airport,,40.493407,-3.572249,1998,Madrid,ES,LEMD
 MDC,Sam Ratulangi International Airport,,1.548591,124.92625,264,Manado,ID,WAMM
+MEL,Melbourne Airport,,-37.670732,144.837898,434,Melbourne,AU,YMML
 MEM,Frederick W. Smith International Airport,,35.043845,-89.97634,341,Memphis,US,KMEM
 MEX,Mexico City Benito Juárez International Airport,,19.435822,-99.07033,7316,Mexico City,MX,MMMX
 MFM,Macau International Airport,,22.149599,113.592003,20,Nossa Senhora do Carmo,MO,VMMC
@@ -177,6 +178,7 @@ WAW,Warsaw Chopin Airport,,52.165699,20.9671,362,Warsaw,PL,EPWA
 WEH,Weihai Dashuibo Airport,,37.187099,122.228996,145,Weihai,CN,ZSWH
 WJU,Wonju Airport / Hoengseong Air Base (K-38/K-46),원주,37.437113,127.960051,329,Wonju,KR,RKNW
 WNZ,Wenzhou Longwan International Airport,,27.910572,120.853465,13,Wenzhou (Longwan),CN,ZSWZ
+WRO,Copernicus Wrocław Airport,,51.103719,16.882096,404,Wrocław,PL,EPWR
 WUH,Wuhan Tianhe International Airport,,30.774798,114.213723,113,Wuhan (Huangpi),CN,ZHHH
 WUS,Nanping Wuyishan Airport,,27.7019,118.000999,614,Wuyishan,CN,ZSWY
 WUX,Sunan Shuofang International Airport,,31.496952,120.43038,24,Wuxi,CN,ZSWX
