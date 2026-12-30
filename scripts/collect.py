@@ -24,6 +24,7 @@ import requests
 from common import AIRPORTS, COLUMNS, FLIGHTS, KAC_AIRPORTS, RAW
 
 KST = dt.timezone(dt.timedelta(hours=9))
+EXIT_UNREACHABLE = 75  # 이 서버에서 두 API 모두 접속 불가 → 워크플로가 새 서버에서 다시 시도한다
 ICN_BASE = "https://apis.data.go.kr/B551177/statusOfAllFltDeOdp"
 KAC_BASE = "https://apis.data.go.kr/B551178/flight-status"
 PAGE_SIZE = {"icn": 100, "kac": 100}  # 한국공항공사는 300건 이상이면 빈 응답, 인천은 큰 페이지에서 504가 잦다
@@ -275,6 +276,9 @@ def collect_day(day: dt.date, key: str) -> bool:
     if not rows:
         print(f"  ⚠ {day} 응답이 비어 저장하지 않음")
         return False
+    if len(errors) == 2:
+        print(f"  ⚠ {day} 두 기관 모두 실패 — 기존 기록 유지")
+        return False
     if errors:
         print(f"  ⚠ {day} {', '.join(errors)} 실패 — 성공한 쪽만 새로 저장")
     path = write_csv(day, rows)
@@ -307,7 +311,8 @@ def preflight(key: str, day: dt.date, show: int = 300) -> None:
         except requests.RequestException as e:
             print(f"  점검 {name}: 연결 실패 ({time.time() - t0:.1f}초) {type(e).__name__}: {e}")
     if not reachable:
-        sys.exit("두 API 모두 연결되지 않아요. 이 서버에서 공공데이터포털에 접속이 막혔을 수 있어요.")
+        print("두 API 모두 연결되지 않아요. 이 서버에서 공공데이터포털에 접속이 막혔을 수 있어요.")
+        sys.exit(EXIT_UNREACHABLE)
 
 
 def diagnose(key: str, day: dt.date) -> None:

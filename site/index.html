@@ -272,7 +272,7 @@ const pct = (a, b) => b ? (a / b * 100) : null;
 const fmtPct = (v) => v == null ? "–" : v.toFixed(1) + "%";
 const apName = (c) => (S.airports[c] ? S.airports[c] + " " : "") + c;
 const WD = "일월화수목금토";
-const wd = (d) => WD[new Date(d + "T00:00:00+09:00").getDay()];
+const wd = (d) => WD[new Date(d + "T00:00:00Z").getUTCDay()];  // 보는 사람의 시간대와 무관하게
 const el = (tag, attrs = {}, text) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
 const inRange = (d) => d >= state.start && d <= state.end;
 const rangeDates = () => DATES.filter(inRange);
@@ -299,6 +299,9 @@ async function load() {
     const label = `${d} (${wd(d)})${DMAP[d].status === "missing" ? " · 없음" : ""}`;
     fs.append(el("option", { value: d }, label)); fe.append(el("option", { value: d }, label));
   });
+  const last = DATES[DATES.length - 1];
+  const yesterday = new Date(Date.now() + 9 * 3600e3 - 864e5).toISOString().slice(0, 10);  // 한국 시간 기준
+  if (last !== yesterday) $('#presets [data-p="last"]').textContent = `최근 수집일 (${last.slice(5)})`;
   setPreset("last");
 
   fs.onchange = () => { state.start = fs.value; if (state.end < state.start) state.end = state.start; afterRange(null); };
